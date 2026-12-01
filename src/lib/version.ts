@@ -1,1 +1,1 @@
-export const SPECTRE_VERSION = "0.7.1";
+export const SPECTRE_VERSION = "0.7.2";
