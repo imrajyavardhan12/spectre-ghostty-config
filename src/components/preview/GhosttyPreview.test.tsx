@@ -220,6 +220,77 @@ describe('GhosttyPreview lifecycle', () => {
     expect(mocks.terminalInstances[1].options.fontSize).toBe(16);
   });
 
+  it('does not recreate the terminal when non-previewed options or wrapper-only opacity change', async () => {
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+
+    act(() => {
+      useConfigStore.getState().setValue('scrollback-limit-bytes', 100_000_000);
+      useConfigStore.getState().setValue('font-style', 'Bold');
+      useConfigStore.getState().setValue('keybind', ['ctrl+a=new_tab']);
+      useConfigStore.getState().setValue('background-opacity', 0.75);
+    });
+
+    // Wait past the 300 ms debounce window to confirm no rebuild is scheduled.
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 450));
+    });
+
+    expect(mocks.terminalInstances).toHaveLength(1);
+    expect(mocks.terminalInstances[0].dispose).not.toHaveBeenCalled();
+
+    const previewWindow = screen
+      .getByText(/^Ghostty Preview/)
+      .closest('.rounded-xl');
+    expect(previewWindow).toHaveStyle({ opacity: '0.75' });
+
+    // A mapped option still triggers a rebuild.
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 18);
+    });
+    await waitFor(
+      () => expect(mocks.terminalInstances).toHaveLength(2),
+      { timeout: 1_000 }
+    );
+    expect(mocks.terminalInstances[0].dispose).toHaveBeenCalledTimes(1);
+    expect(mocks.terminalInstances[1].options.fontSize).toBe(18);
+  });
+
+  it('cancels an in-flight rebuild if the user reverts back to the active preview signature', async () => {
+    let resolveInFlight!: () => void;
+    mocks.initGhosttyMock
+      .mockResolvedValueOnce(undefined)
+      .mockImplementationOnce(
+        () => new Promise<void>((resolve) => {
+          resolveInFlight = resolve;
+        })
+      );
+
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 16);
+    });
+    await waitFor(
+      () => expect(mocks.initGhosttyMock).toHaveBeenCalledTimes(2),
+      { timeout: 1_000 }
+    );
+
+    // Revert before the in-flight creation resolves.
+    act(() => {
+      useConfigStore.getState().resetValue('font-size');
+    });
+
+    await act(async () => {
+      resolveInFlight();
+    });
+
+    // The active terminal stays mounted and the stale rebuild is discarded.
+    expect(mocks.terminalInstances).toHaveLength(1);
+    expect(mocks.terminalInstances[0].dispose).not.toHaveBeenCalled();
+  });
+
   it('disposes partially created resources and announces open failures', async () => {
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     mocks.failNextOpen = true;
