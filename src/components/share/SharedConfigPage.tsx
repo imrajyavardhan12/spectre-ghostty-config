@@ -10,6 +10,7 @@ import { ConfigListing } from "@/components/share/ConfigListing";
 import { Button } from "@/components/ui/button";
 import { getConfigFromUrl, summarizeDroppedSettings } from "@/lib/utils/url-share";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
+import { downloadConfigFile } from "@/lib/utils/download-config";
 import { useConfigStore } from "@/lib/store/config-store";
 import { getConfigOption } from "@/lib/utils/config-options";
 import {
@@ -119,15 +120,7 @@ function SharePageContent() {
   };
 
   const handleDownload = () => {
-    const blob = new Blob([configString], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "config";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadConfigFile(configString);
   };
 
   const handleOpenInEditor = () => {
