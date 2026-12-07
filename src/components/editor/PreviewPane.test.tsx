@@ -80,4 +80,43 @@ describe('PreviewPane', () => {
 
     expect(onCollapse).toHaveBeenCalledTimes(1);
   });
+
+  it('announces clipboard failures on Copy and Share in a status region and clears them on retry or tab switch', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 16);
+    });
+    const { rerender } = render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Couldn.t copy to the clipboard/);
+    expect(screen.queryByRole('button', { name: 'Copied!' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Config copied to the clipboard');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Couldn.t copy the share link/);
+    expect(screen.queryByRole('button', { name: 'Link Copied!' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('button', { name: 'Link Copied!' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Share link copied to the clipboard');
+
+    // A prop-driven tab transition clears any visible clipboard error.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('status')).toHaveTextContent(/Couldn.t copy to the clipboard/);
+    rerender(<PreviewPane tab="preview" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    rerender(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
 });
