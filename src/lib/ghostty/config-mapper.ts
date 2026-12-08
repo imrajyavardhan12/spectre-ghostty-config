@@ -187,3 +187,26 @@ export function getDefaultTheme(): ITheme {
     brightWhite: "#c0caf5",
   };
 }
+
+/**
+ * Deterministic signature of everything that affects the mounted `Terminal`
+ * instance. Changes outside this set (keybinds, scrollback, font-style,
+ * wrapper-only `background-opacity`, palette indices >= 16) keep the same
+ * signature so the preview avoids tearing down and recreating WASM state.
+ */
+export function getPreviewSignature(
+  config: ConfigValues,
+  appliedTheme: string | null = null
+): string {
+  const options = mapConfigToTerminalOptions(config);
+
+  return JSON.stringify({
+    fontSize: options.fontSize,
+    fontFamily: options.fontFamily,
+    cursorStyle: options.cursorStyle,
+    cursorBlink: options.cursorBlink,
+    // Spreading onto getDefaultTheme() locks key order for all 20 base/ANSI fields.
+    theme: { ...getDefaultTheme(), ...options.theme },
+    appliedTheme,
+  });
+}

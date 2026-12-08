@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  getPreviewSignature,
   mapConfigToTerminalOptions,
   mapConfigToTheme,
 } from '@/lib/ghostty/config-mapper';
@@ -95,6 +96,48 @@ describe('config mapper', () => {
 
       expect(theme.black).toBe('#000000');
       expect(theme.red).toBe('#ff0000');
+    });
+  });
+
+  describe('getPreviewSignature', () => {
+    it('stays identical when only non-previewed options change', () => {
+      const base = getPreviewSignature({ 'font-size': 14 }, null);
+      const withUnmapped = getPreviewSignature(
+        {
+          'font-size': 14,
+          'font-style': 'Bold',
+          'scrollback-limit-bytes': 100_000_000,
+          'background-opacity': 0.85,
+          keybind: ['ctrl+a=new_tab'],
+          palette: ['16=#ff0000'],
+        },
+        null
+      );
+
+      expect(withUnmapped).toBe(base);
+    });
+
+    it('changes when any mapped terminal option, color, palette slot 0-15, or theme label changes', () => {
+      const base = getPreviewSignature({});
+
+      expect(getPreviewSignature({ 'font-size': 16 })).not.toBe(base);
+      expect(getPreviewSignature({ 'font-family': 'Fira Code' })).not.toBe(base);
+      expect(getPreviewSignature({ 'cursor-style': 'bar' })).not.toBe(base);
+      expect(getPreviewSignature({ 'cursor-style-blink': true })).not.toBe(base);
+      expect(getPreviewSignature({ background: '#111111' })).not.toBe(base);
+      expect(getPreviewSignature({ foreground: '#eeeeee' })).not.toBe(base);
+      expect(getPreviewSignature({ 'cursor-color': '#ff0000' })).not.toBe(base);
+      expect(getPreviewSignature({ 'cursor-text': '#000000' })).not.toBe(base);
+      expect(getPreviewSignature({ 'selection-background': '#222222' })).not.toBe(base);
+      expect(getPreviewSignature({ 'selection-foreground': '#dddddd' })).not.toBe(base);
+      expect(getPreviewSignature({ palette: ['1=#123456'] })).not.toBe(base);
+      expect(getPreviewSignature({}, 'Dracula')).not.toBe(base);
+    });
+
+    it('normalizes equivalent color representations to the same signature', () => {
+      expect(getPreviewSignature({ background: 'rgb:ff/00/00' })).toBe(
+        getPreviewSignature({ background: '#ff0000' })
+      );
     });
   });
 });

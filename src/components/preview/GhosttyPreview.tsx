@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/button";
 import { useConfigStore } from "@/lib/store/config-store";
 import { initGhostty } from "@/lib/ghostty/init";
 import {
+  getPreviewSignature,
   mapConfigToTerminalOptions,
-  mapConfigToTheme,
   getDefaultTheme,
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
@@ -43,7 +43,6 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const fitTimerRef = useRef<NodeJS.Timeout | null>(null);
   const creationRequestRef = useRef(0);
   const isInitializedRef = useRef(false);
-  const configVersionRef = useRef(0);
   
   // Use selectors to properly subscribe to config changes
   const storeConfig = useConfigStore((state) => state.config);
@@ -56,14 +55,19 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   );
   // Label shown in the demo: a theme applied from the browser, else `theme`.
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
+  const previewSignature = useMemo(
+    () => getPreviewSignature(config, appliedTheme),
+    [config, appliedTheme]
+  );
   const configRef = useRef(config);
   const appliedThemeRef = useRef(appliedTheme);
-  const lastCreatedConfigRef = useRef<typeof config | null>(null);
-  const lastCreatedThemeRef = useRef<string | null>(null);
+  const previewSignatureRef = useRef(previewSignature);
+  const lastCreatedSignatureRef = useRef<string | null>(null);
   // Which sample layout is on screen, so a resize across the width threshold can swap it.
   const writtenCompactRef = useRef<boolean | null>(null);
   configRef.current = config;
   appliedThemeRef.current = appliedTheme;
+  previewSignatureRef.current = previewSignature;
 
   // Fit the terminal to its box, then report the grid it ended up with.
   const fitAndMeasure = useCallback((fitAddon: FitAddonLike | null) => {
@@ -152,11 +156,9 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       disposeTerminal();
 
       const configForTerminal = configRef.current;
+      const signatureForTerminal = previewSignatureRef.current;
       const options = mapConfigToTerminalOptions(configForTerminal);
-      const defaultTheme = getDefaultTheme();
-      const userTheme = mapConfigToTheme(configForTerminal);
-
-      options.theme = { ...defaultTheme, ...userTheme };
+      options.theme = { ...getDefaultTheme(), ...options.theme };
 
       createdTerm = new Terminal({ ...options, ghostty });
       createdFitAddon = new FitAddon();
@@ -187,11 +189,10 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       terminalRef.current = createdTerm;
       fitAddonRef.current = createdFitAddon;
       isInitializedRef.current = true;
-      lastCreatedConfigRef.current = configForTerminal;
-      lastCreatedThemeRef.current = appliedThemeRef.current;
+      lastCreatedSignatureRef.current = signatureForTerminal;
 
       setTimeout(() => {
-        if (!isCurrentRequest() || terminalRef.current !== createdTerm) return;
+        if (terminalRef.current !== createdTerm || !containerRef.current) return;
         fitAndMeasure(createdFitAddon);
         if (createdTerm && createdFitAddon) {
           writeContent(createdTerm, createdFitAddon);
@@ -223,35 +224,28 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     }
   }, [loadingState, createTerminal]);
 
-  // Debounced recreation when config changes (after initial load)
+  // Debounced recreation when preview-relevant config changes (after initial load)
   useEffect(() => {
-    // Skip if not yet initialized. Comparing against the last
-    // successful creation also avoids recreating the terminal merely because
-    // the initial loading state changed to ready.
-    if (
-      !isInitializedRef.current ||
-      loadingState !== "ready" ||
-      (lastCreatedConfigRef.current === configRef.current &&
-        lastCreatedThemeRef.current === appliedThemeRef.current)
-    ) {
+    // Skip if not yet initialized. Comparing the mapped preview signature avoids
+    // tearing down the terminal when unmapped options (keybinds, scrollback,
+    // font-style, or wrapper-only opacity) change, or when the initial loading
+    // state simply flips to ready.
+    if (!isInitializedRef.current || loadingState !== "ready") {
       return;
     }
 
-    configVersionRef.current += 1;
-    const currentVersion = configVersionRef.current;
+    if (lastCreatedSignatureRef.current === previewSignature) {
+      // Cancel any in-flight rebuild for a superseded signature without touching the live terminal.
+      creationRequestRef.current += 1;
+      return;
+    }
 
     if (debounceTimerRef.current) {
       clearTimeout(debounceTimerRef.current);
     }
 
     debounceTimerRef.current = setTimeout(() => {
-      // Only recreate if this is still the latest config version and the
-      // pending request is not already current.
-      if (
-        currentVersion === configVersionRef.current &&
-        (lastCreatedConfigRef.current !== configRef.current ||
-          lastCreatedThemeRef.current !== appliedThemeRef.current)
-      ) {
+      if (lastCreatedSignatureRef.current !== previewSignatureRef.current) {
         void createTerminal(false);
       }
     }, DEBOUNCE_MS);
@@ -261,7 +255,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
         clearTimeout(debounceTimerRef.current);
       }
     };
-  }, [config, appliedTheme, loadingState, createTerminal]);
+  }, [previewSignature, loadingState, createTerminal]);
 
   // Cleanup on unmount. Invalidate pending initialization before disposing,
   // otherwise a late WASM import could attach a terminal to a container that

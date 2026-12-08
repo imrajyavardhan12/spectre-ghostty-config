@@ -736,15 +736,17 @@ test("the preview never takes keyboard focus while a user edits settings", async
   await page.goto("/editor");
   await expect(page.locator("aside canvas")).toBeVisible({ timeout: 15_000 });
 
-  const fontStyle = page.locator("#option-font-style input");
-  await fontStyle.click();
-  await fontStyle.pressSequentially("Heavy", { delay: 40 });
+  // Edit a preview-mapped color so pausing actually triggers a preview rebuild.
+  await page.getByRole("button", { name: "Colors", exact: true }).click();
+  const background = page.locator("#option-background input");
+  await background.click();
+  await background.fill("#123");
   // Pausing lets the preview rebuild with the new config.
   await page.waitForTimeout(1_000);
-  await page.keyboard.type(" Condensed", { delay: 40 });
+  await page.keyboard.type("456", { delay: 40 });
 
-  await expect(fontStyle).toHaveValue("Heavy Condensed");
-  await expect(fontStyle).toBeFocused();
+  await expect(background).toHaveValue("#123456");
+  await expect(background).toBeFocused();
 });
 
 test("the preview renders built-in themes, following the system appearance for light/dark pairs", async ({
