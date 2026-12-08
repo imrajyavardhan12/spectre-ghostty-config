@@ -10,6 +10,7 @@ import { ConfigListing } from "@/components/share/ConfigListing";
 import { Button } from "@/components/ui/button";
 import { getConfigFromUrl, summarizeDroppedSettings } from "@/lib/utils/url-share";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
+import { downloadConfigFile } from "@/lib/utils/download-config";
 import { useConfigStore } from "@/lib/store/config-store";
 import { getConfigOption } from "@/lib/utils/config-options";
 import {
@@ -55,10 +56,17 @@ function SharePageContent() {
   const router = useRouter();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyRequestId = useRef(0);
   const loadConfig = useConfigStore((state) => state.loadConfig);
   const targetVersion = useConfigStore((state) => state.targetVersion);
 
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  useEffect(
+    () => () => {
+      copyRequestId.current += 1;
+      clearTimeout(resetTimer.current);
+    },
+    []
+  );
 
   const sharedConfig = useMemo(() => getConfigFromUrl(searchParams), [searchParams]);
 
@@ -106,12 +114,15 @@ function SharePageContent() {
   }
 
   const handleCopy = async () => {
+    const requestId = ++copyRequestId.current;
     clearTimeout(resetTimer.current);
     try {
       await navigator.clipboard.writeText(configString);
+      if (requestId !== copyRequestId.current) return;
       setCopyState("copied");
       resetTimer.current = setTimeout(() => setCopyState("idle"), 2000);
     } catch {
+      if (requestId !== copyRequestId.current) return;
       // Denied permission or an insecure context: say so rather than look like nothing happened.
       setCopyState("failed");
       resetTimer.current = setTimeout(() => setCopyState("idle"), 8000);
@@ -119,15 +130,7 @@ function SharePageContent() {
   };
 
   const handleDownload = () => {
-    const blob = new Blob([configString], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "config";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadConfigFile(configString);
   };
 
   const handleOpenInEditor = () => {

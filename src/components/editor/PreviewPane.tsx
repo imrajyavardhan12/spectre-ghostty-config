@@ -1,8 +1,14 @@
 "use client";
 
+import { useState } from "react";
 import { FileText, Monitor, PanelRightClose, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ConfigActions, ConfigFileContent } from "@/components/editor/ConfigOutput";
+import {
+  ClipboardStatusNotice,
+  ConfigActions,
+  ConfigFileContent,
+  type ClipboardStatus,
+} from "@/components/editor/ConfigOutput";
 import { GhosttyPreview } from "@/components/preview";
 import { useConfigStore } from "@/lib/store/config-store";
 import { cn } from "@/lib/utils";
@@ -40,6 +46,12 @@ export function PreviewPane(props: PreviewPaneProps) {
 /** The tab header and the panel under it. The docked pane and the narrow-screen sheet share it. */
 export function PreviewPaneBody({ tab, onTabChange, onCollapse, inSheet = false }: PreviewPaneBodyProps) {
   const modifiedCount = useConfigStore((state) => Object.keys(state.config).length);
+  const [clipboardStatus, setClipboardStatus] = useState<ClipboardStatus | null>(null);
+  const [prevTab, setPrevTab] = useState(tab);
+  if (prevTab !== tab) {
+    setPrevTab(tab);
+    setClipboardStatus(null);
+  }
   const CloseIcon = inSheet ? X : PanelRightClose;
 
   return (
@@ -71,7 +83,7 @@ export function PreviewPaneBody({ tab, onTabChange, onCollapse, inSheet = false 
           ))}
         </div>
         <div className="flex-1" />
-        {tab === "config" && <ConfigActions compact />}
+        {tab === "config" && <ConfigActions compact onClipboardStatus={setClipboardStatus} />}
         <Button
           variant="ghost"
           size="icon"
@@ -82,6 +94,8 @@ export function PreviewPaneBody({ tab, onTabChange, onCollapse, inSheet = false 
           <CloseIcon className="size-4" />
         </Button>
       </div>
+
+      <ClipboardStatusNotice status={clipboardStatus} />
 
       <div
         role="tabpanel"
