@@ -24,7 +24,7 @@
 
 - 👻 **Ghostty-Powered Preview** - Live terminal-style preview powered by [ghostty-web](https://github.com/coder/ghostty-web) for mapped fonts, colors, palettes, and cursor settings
 - 🎨 **Visual Color Editor** - Pick colors with an intuitive color picker and palette editor
-- 🎭 **200+ Themes** - Browse and apply themes from iTerm2 Color Schemes with one click
+- 🎭 **Hundreds of Themes** - Browse and apply themes from iTerm2 Color Schemes with one click
 - 🔤 **Font Configuration** - Configure font families, sizes, styles, and OpenType features
 - ⌨️ **Keybind Manager** - Create and manage custom keyboard shortcuts
 - 📦 **Complete Stable Schema** - All 213 public configuration option IDs from the verified Ghostty stable target, guarded by automated drift checks
