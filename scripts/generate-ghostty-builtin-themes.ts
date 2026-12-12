@@ -1,15 +1,24 @@
 #!/usr/bin/env bun
-// Generates src/data/ghostty-builtin-themes.ts: the theme names bundled with
-// the pinned Ghostty release (the `iterm2_themes` dependency in build.zig.zon),
-// and which of them the previous release did not have.
-// Pass --check to fail instead of writing when the committed list is stale.
+// Generates src/data/ghostty-builtin-themes.ts and public/ghostty-themes.json
+// from the pinned Ghostty release's `iterm2_themes` dependency in build.zig.zon,
+// including which themes the previous release did not bundle.
+// Pass --check to fail instead of writing when either committed artifact is stale.
 
 import { readFile, writeFile } from "node:fs/promises";
 import { gunzipSync } from "node:zlib";
 import compatibility from "../compatibility.json";
 import { GHOSTTY_RELEASES } from "../src/lib/ghostty-releases";
+import { parseThemeContent } from "../src/lib/utils/themes";
+import {
+  classifyThemeAppearance,
+  parseThemeCatalog,
+  serializeThemeCatalog,
+  THEME_CATALOG_VERSION,
+  type ThemeCatalog,
+} from "../src/lib/utils/theme-catalog";
 
-const OUTPUT = new URL("../src/data/ghostty-builtin-themes.ts", import.meta.url);
+const TS_OUTPUT = new URL("../src/data/ghostty-builtin-themes.ts", import.meta.url);
+const JSON_OUTPUT = new URL("../public/ghostty-themes.json", import.meta.url);
 const zonUrl = (ref: string) => `https://raw.githubusercontent.com/ghostty-org/ghostty/${ref}/build.zig.zon`;
 const HEADERS = { "User-Agent": "Mozilla/5.0 (spectre-ghostty-config theme list)" };
 
@@ -19,15 +28,20 @@ async function fetchOk(url: string): Promise<Response> {
   return response;
 }
 
-/** Regular-file paths in a tar archive (ustar headers, 512-byte blocks). */
-function tarFilePaths(archive: Uint8Array): string[] {
+interface TarFile {
+  path: string;
+  content: string;
+}
+
+/** Regular files in a tar archive (ustar headers, 512-byte blocks). */
+function tarFiles(archive: Uint8Array): TarFile[] {
   const decoder = new TextDecoder();
   const field = (offset: number, length: number) => {
     const text = decoder.decode(archive.subarray(offset, offset + length));
     const nul = text.indexOf("\0");
     return nul === -1 ? text : text.slice(0, nul);
   };
-  const paths: string[] = [];
+  const files: TarFile[] = [];
   let offset = 0;
   while (offset + 512 <= archive.length) {
     const name = field(offset, 100);
@@ -35,27 +49,38 @@ function tarFilePaths(archive: Uint8Array): string[] {
     const size = parseInt(field(offset + 124, 12).trim() || "0", 8);
     const type = field(offset + 156, 1);
     const prefix = field(offset + 345, 155);
-    if (type === "0" || type === "") paths.push(prefix ? `${prefix}/${name}` : name);
-    offset += 512 + Math.ceil(size / 512) * 512;
+    const contentStart = offset + 512;
+    const contentEnd = contentStart + size;
+    if (contentEnd > archive.length) {
+      throw new Error(`Truncated tar entry "${name}" (${size} bytes)`);
+    }
+    if (type === "0" || type === "") {
+      files.push({
+        path: prefix ? `${prefix}/${name}` : name,
+        content: decoder.decode(archive.subarray(contentStart, contentEnd)),
+      });
+    }
+    offset = contentStart + Math.ceil(size / 512) * 512;
   }
-  return paths;
+  return files;
 }
 
-/** Theme names bundled with the Ghostty source at `ref`, and the archive they came from. */
-async function themesAt(ref: string): Promise<{ names: string[]; url: string }> {
+/** Themes bundled with the Ghostty source at `ref`, and the archive they came from. */
+async function themesAt(ref: string): Promise<{ themes: Array<{ name: string; content: string }>; url: string }> {
   const zon = await (await fetchOk(zonUrl(ref))).text();
   const url = /\.iterm2_themes\s*=\s*\.\{\s*\.url\s*=\s*"([^"]+)"/.exec(zon)?.[1];
   if (!url) throw new Error(`iterm2_themes dependency not found in build.zig.zon at ${ref}`);
 
   const archive = gunzipSync(new Uint8Array(await (await fetchOk(url)).arrayBuffer()));
-  const names = tarFilePaths(archive)
-    .map((path) => path.split("/").pop()!)
-    .filter((name) => name && !name.startsWith("."))
-    .sort((a, b) => a.localeCompare(b, "en"));
-  if (names.length < 100 || new Set(names).size !== names.length) {
-    throw new Error(`Unexpected theme bundle contents at ${ref} (${names.length} names)`);
+  const themes = tarFiles(archive)
+    .map(({ path, content }) => ({ name: path.split("/").pop()!, content }))
+    .filter(({ name }) => name && !name.startsWith("."))
+    .sort((a, b) => a.name.localeCompare(b.name, "en"));
+  const uniqueNames = new Set(themes.map((t) => t.name));
+  if (themes.length < 100 || uniqueNames.size !== themes.length) {
+    throw new Error(`Unexpected theme bundle contents at ${ref} (${themes.length} themes)`);
   }
-  return { names, url };
+  return { themes, url };
 }
 
 async function main() {
@@ -63,14 +88,15 @@ async function main() {
   const stable = compatibility.ghostty.stableVersion;
   const previous = GHOSTTY_RELEASES[GHOSTTY_RELEASES.indexOf(stable as (typeof GHOSTTY_RELEASES)[number]) - 1];
   if (!previous) throw new Error(`No release before ${stable} in GHOSTTY_RELEASES`);
-  const [{ names, url }, earlierThemes] = await Promise.all([
+  const [{ themes, url }, earlierThemes] = await Promise.all([
     themesAt(compatibility.ghostty.configCommit),
     themesAt(`v${previous}`),
   ]);
-  const earlier = new Set(earlierThemes.names);
+  const names = themes.map((t) => t.name);
+  const earlier = new Set(earlierThemes.themes.map((t) => t.name));
   const added = names.filter((name) => !earlier.has(name));
 
-  const output = `// Generated by scripts/generate-ghostty-builtin-themes.ts. Do not edit.
+  const tsOutput = `// Generated by scripts/generate-ghostty-builtin-themes.ts. Do not edit.
 // Themes bundled with Ghostty ${compatibility.ghostty.tag} (${compatibility.ghostty.configCommit}),
 // from the build.zig.zon iterm2_themes dependency:
 // ${url}
@@ -85,21 +111,44 @@ ${added.map((name) => `  ${JSON.stringify(name)}: ${JSON.stringify(stable)},`).j
 };
 `;
 
+  const catalog: ThemeCatalog = parseThemeCatalog({
+    version: THEME_CATALOG_VERSION,
+    ghosttyVersion: stable,
+    themes: themes.map(({ name, content }) => {
+      const colors = parseThemeContent(content);
+      return {
+        name,
+        appearance: classifyThemeAppearance(colors.background),
+        ...colors,
+        addedIn: earlier.has(name) ? undefined : stable,
+      };
+    }),
+  });
+  const jsonOutput = serializeThemeCatalog(catalog);
+
   if (process.argv.includes("--check")) {
-    const current = await readFile(OUTPUT, "utf8").catch(() => "");
-    if (current !== output) {
+    const [currentTs, currentJson] = await Promise.all([
+      readFile(TS_OUTPUT, "utf8").catch(() => ""),
+      readFile(JSON_OUTPUT, "utf8").catch(() => ""),
+    ]);
+    if (currentTs !== tsOutput || currentJson !== jsonOutput) {
       console.error(
-        "Built-in theme list is out of date with the pinned Ghostty source.\n" +
+        "Built-in theme artifacts are out of date with the pinned Ghostty source.\n" +
           "Run `bun run themes:builtin` and review the diff."
       );
       process.exit(1);
     }
-    console.log(`Built-in themes match Ghostty ${compatibility.ghostty.tag} (${names.length}, ${added.length} new since ${previous}).`);
+    console.log(
+      `Built-in themes match Ghostty ${compatibility.ghostty.tag} (${names.length}, ${added.length} new since ${previous}).`
+    );
     return;
   }
 
-  await writeFile(OUTPUT, output);
-  console.log(`Wrote ${names.length} themes (${added.length} new since ${previous}) to ${OUTPUT.pathname}`);
+  await Promise.all([writeFile(TS_OUTPUT, tsOutput), writeFile(JSON_OUTPUT, jsonOutput)]);
+  const darkCount = catalog.themes.filter((t) => t.appearance === "dark").length;
+  console.log(
+    `Wrote ${names.length} themes (${darkCount} dark, ${names.length - darkCount} light, ${added.length} new since ${previous}) to ${TS_OUTPUT.pathname} and ${JSON_OUTPUT.pathname}`
+  );
 }
 
 main().catch((error) => {
