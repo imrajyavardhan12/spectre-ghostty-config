@@ -2,6 +2,7 @@
 
 import { parsePaletteEntry } from "@/lib/utils/palette";
 import { toCssColor } from "@/lib/utils/ghostty-color";
+import { classifyThemeAppearance } from "@/lib/utils/theme-catalog";
 
 const GITHUB_API_BASE = "https://api.github.com/repos/mbadolato/iTerm2-Color-Schemes/contents/ghostty";
 const RAW_CONTENT_BASE = "https://raw.githubusercontent.com/mbadolato/iTerm2-Color-Schemes/master/ghostty";
@@ -283,12 +284,5 @@ export const FEATURED_THEMES = [
 
 // Categorize themes by type (dark/light)
 export function categorizeTheme(theme: Theme): "dark" | "light" {
-  const bg = theme.colors.background;
-  // Simple luminance check
-  const hex = bg.replace("#", "");
-  const r = parseInt(hex.slice(0, 2), 16);
-  const g = parseInt(hex.slice(2, 4), 16);
-  const b = parseInt(hex.slice(4, 6), 16);
-  const luminance = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-  return luminance > 0.5 ? "light" : "dark";
+  return classifyThemeAppearance(theme.colors.background);
 }

@@ -14,8 +14,8 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Verify
+  checks:
+    name: Typecheck, lint & unit tests
     runs-on: ubuntu-latest
 
     steps:
@@ -39,6 +39,22 @@ jobs:
       - name: Test
         run: bun run test -- --run
 
+  e2e:
+    name: Build & E2E tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.22
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
       - name: Build
         run: bun run build
 
@@ -55,3 +71,22 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 14
+
+  # Preserves the single `Verify` status check required by main branch protection
+  # while letting static/unit checks and the build+E2E suite run in parallel.
+  verify:
+    name: Verify
+    needs: [checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check required jobs
+        env:
+          CHECKS_RESULT: ${{ needs.checks.result }}
+          E2E_RESULT: ${{ needs.e2e.result }}
+        run: |
+          if [ "$CHECKS_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
+            echo "Required CI job failed (checks=$CHECKS_RESULT, e2e=$E2E_RESULT)"
+            exit 1
+          fi
