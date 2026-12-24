@@ -119,4 +119,29 @@ describe('PreviewPane', () => {
     rerender(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
     expect(screen.getByRole('status')).toHaveTextContent('');
   });
+
+  it('ignores a clipboard write that settles after a newer one or after leaving the config tab', async () => {
+    const settle: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const writeText = vi.fn(() => new Promise<void>((resolve, reject) => settle.push({ resolve, reject })));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 16);
+    });
+    const { rerender } = render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await act(async () => settle[1].resolve());
+    await act(async () => settle[0].reject(new Error('denied')));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Share link copied to the clipboard');
+    expect(screen.getByRole('button', { name: 'Link Copied!' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    rerender(<PreviewPane tab="preview" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    await act(async () => settle[2].reject(new Error('denied')));
+
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
+  });
 });

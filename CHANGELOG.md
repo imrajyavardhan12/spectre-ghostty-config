@@ -11,6 +11,11 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- Copy and Share in the editor's config pane say so when the browser refuses the clipboard, instead of doing nothing. Copy points to the text below to select by hand, and a slow copy that finishes late no longer overwrites the result of a newer one, there or on the shared-config page.
+- Export in the header and Download on the shared-config page keep the file available while the save starts, as the config pane's Download already did; some mobile browsers could cancel it. Export also starts at once instead of after a short delay.
+
 ## [0.7.2] - 2026-12-01
 
 ### Fixed
