@@ -16,12 +16,20 @@ export const DOCS_ONLY_REFERENCE_ANCHORS = [
 // and temporary: stale aliases deliberately fail the drift check.
 export const REFERENCE_ANCHOR_ID_ALIASES: Readonly<Record<string, string>> = {};
 
+/** Config.zig in Ghostty's repository at a tag or commit. */
+export const ghosttyConfigSourceUrl = (ref: string) =>
+  `https://raw.githubusercontent.com/ghostty-org/ghostty/${ref}/src/config/Config.zig`;
+
+export const SCHEMA_DRIFT_USER_AGENT = "spectre-ghostty-config-schema-drift-check";
+
 const CONFIG_REFERENCE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const HTML_TAG_PATTERN = /<[^>]+>/g;
 const ID_ATTRIBUTE_PATTERN = /\bid=(['"])(.*?)\1/;
-// Only a paragraph that says nothing else, outside any list, dates the option itself. Elsewhere the same
-// words date one of its values ("direct (Available since: 1.2.0)") or one platform.
-const OPTION_RELEASE_PATTERN = /<p\b[^>]*>\s*Available since:?\s+(\d+)\.(\d+)(?:\.(\d+))?\.?\s*<\/p>/i;
+const PARAGRAPH_PATTERN = /<p\b[^>]*>([\s\S]*?)<\/p>/g;
+// An option's own note ends a paragraph: "Available since: 1.4.0", "GTK only. Available since 1.3.0.",
+// "Available since: 1.2.0 on GTK, 1.3.0 on macOS." In parentheses the same words date one of its values.
+const RELEASE_NOTE_PATTERN =
+  /(?:^|[.!?] )Available since:? (?:Ghostty )?(\d+\.\d+(?:\.\d+)?(?: on \w+)?(?:, \d+\.\d+(?:\.\d+)? on \w+)*)\.?$/;
 const INNERMOST_LIST_PATTERN = /<(ul|ol)\b[^>]*>(?:(?!<(?:ul|ol)\b)[\s\S])*?<\/\1>/g;
 const QUOTED_CONFIG_FIELD_PATTERN = /^@"([^"]+)"\s*:/;
 const PLAIN_CONFIG_FIELD_PATTERN = /^([a-z][a-z0-9-]*)\s*:/;
@@ -96,18 +104,38 @@ export function extractGhosttyReferenceAnchorIds(html: string): string[] {
   return uniqueInOrder(referenceSections(html).map((section) => section.id));
 }
 
+/** Lists describe an option's values, so a release stated in one is not the option's. */
 function withoutLists(html: string): string {
   const stripped = html.replace(INNERMOST_LIST_PATTERN, "");
   return stripped === html ? html : withoutLists(stripped);
 }
 
-/** The release each option says it arrived in, for the options that say so. */
+/** The release a section states for its option, the earliest one when it differs by platform. */
+function statedRelease(sectionHtml: string): string | undefined {
+  for (const [, paragraph] of withoutLists(sectionHtml).matchAll(PARAGRAPH_PATTERN)) {
+    const text = paragraph.replace(HTML_TAG_PATTERN, "").replace(/\s+/g, " ").trim();
+    const note = RELEASE_NOTE_PATTERN.exec(text)?.[1];
+    if (!note) continue;
+
+    return note
+      .match(/\d+\.\d+(?:\.\d+)?/g)!
+      .map((version) => (version.split(".").length === 2 ? `${version}.0` : version))
+      .sort(compareGhosttyVersions)[0];
+  }
+  return undefined;
+}
+
+/**
+ * The release each option says it arrived in, for the options that say so. Related options are listed
+ * as bare headings followed by one text, under the last of them, that covers the whole group.
+ */
 export function extractGhosttyReferenceReleases(html: string): Map<string, string> {
   const releases = new Map<string, string>();
+  let groupRelease: string | undefined;
 
-  for (const { id, body } of referenceSections(html)) {
-    const match = OPTION_RELEASE_PATTERN.exec(withoutLists(body));
-    if (match) releases.set(id, `${match[1]}.${match[2]}.${match[3] ?? "0"}`);
+  for (const { id, body } of referenceSections(html).reverse()) {
+    if (/<p[\s>]/.test(body)) groupRelease = statedRelease(body);
+    if (groupRelease) releases.set(id, groupRelease);
   }
 
   return releases;
@@ -250,6 +278,21 @@ export function findReferenceLag(
   return lacksExactlyTheLine && listsOnlyReplacedNames
     ? { stableVersion, newOptionIds: report.extraLocalOptionIds, oldNameIds: report.missingLocalOptionIds }
     : null;
+}
+
+/** Whether Ghostty has tagged this release. Anything but a clear yes or no is an error, not a "no". */
+export async function isGhosttyReleased(
+  version: string,
+  fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch
+): Promise<boolean> {
+  const response = await fetcher(ghosttyConfigSourceUrl(`v${version}`), {
+    method: "HEAD",
+    headers: { "User-Agent": SCHEMA_DRIFT_USER_AGENT },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.ok) return true;
+  if (response.status === 404) return false;
+  throw new Error(`Failed to check for Ghostty tag v${version}: ${response.status} ${response.statusText}`);
 }
 
 /** Options the site lists before the release that brings them is out. */

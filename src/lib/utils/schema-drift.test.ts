@@ -8,6 +8,7 @@ import {
   findReferenceLag,
   findReferenceLead,
   formatGhosttySchemaDriftReport,
+  isGhosttyReleased,
 } from '@/lib/utils/schema-drift';
 
 describe('Ghostty schema drift utilities', () => {
@@ -202,7 +203,7 @@ describe('findReferenceLag', () => {
 });
 
 describe('extractGhosttyReferenceReleases', () => {
-  const heading = (id: string) => `<div class="JumplinkHeader-module__x__jumplinkHeader" id="${id}"><h2><code>${id}</code></h2></div>`;
+  const heading = (id: string) => `<div class="JumplinkHeader-module__x__jumplinkHeader" id="${id}"><h2><code>${id}</code></h2><a href="#${id}"><svg><path d="M10 13"></path></svg></a></div>`;
 
   it('reads the release an option states in a paragraph of its own', () => {
     const html = `
@@ -219,14 +220,57 @@ describe('extractGhosttyReferenceReleases', () => {
     );
   });
 
-  it('ignores a release stated for one value or platform, which says nothing about the option', () => {
+  it.each([
+    ['Available since 1.5.0.', '1.5.0'],
+    ['Available since Ghostty 1.5.0.', '1.5.0'],
+    ['GTK only. Available since 1.5.0.', '1.5.0'],
+    ['Available since: 1.5.1 on GTK, 1.5.0 on macOS.', '1.5.0'],
+    ['Available since: <code>1.5.0</code>', '1.5.0'],
+  ])('reads the wording Ghostty uses: %s', (note, release) => {
+    expect(extractGhosttyReferenceReleases(`${heading('new-option')}<p>${note}</p>`).get('new-option')).toBe(release);
+  });
+
+  it('gives grouped options, whose text sits under the last heading, the same release', () => {
     const html = `
-      ${heading('command')}<ul><li><p>direct (Available since: 1.5.0)</p></li></ul>
-      ${heading('window-decoration')}<ul><li><p>server</p><ul><li>GTK</li></ul><p>Available since: 1.5.0</p></li></ul>
-      ${heading('bell-features')}<p>Available since: 1.5.0 on GTK, 1.5.1 on macOS</p>
+      ${heading('font-family')}<p>The font.</p>
+      ${heading('new-foreground')}${heading('new-background')}<p>Colors.</p><p>Available since: 1.5.0</p>
+    `;
+
+    expect(extractGhosttyReferenceReleases(html)).toEqual(
+      new Map([
+        ['new-foreground', '1.5.0'],
+        ['new-background', '1.5.0'],
+      ])
+    );
+  });
+
+  it('ignores a release stated for one value, which says nothing about the option', () => {
+    const html = `
+      ${heading('command')}<ul><li><p>direct</p></li></ul><p>Run it in a shell. (Available since: 1.5.0)</p>
+      ${heading('window-decoration')}<p>Style.</p><ul><li><p>server</p><ul><li>GTK</li></ul><p>Available since: 1.5.0</p></li></ul>
+      ${heading('key-tables')}<p>Key tables are available since Ghostty 1.5.0.</p>
     `;
 
     expect(extractGhosttyReferenceReleases(html)).toEqual(new Map());
+  });
+});
+
+describe('isGhosttyReleased', () => {
+  const answering = (status: number) => vi.fn(async () => new Response(null, { status }));
+
+  it('looks for the release tag', async () => {
+    const fetcher = answering(200);
+
+    expect(await isGhosttyReleased('1.5.0', fetcher)).toBe(true);
+    expect(fetcher).toHaveBeenCalledWith(
+      'https://raw.githubusercontent.com/ghostty-org/ghostty/v1.5.0/src/config/Config.zig',
+      expect.objectContaining({ method: 'HEAD' })
+    );
+    expect(await isGhosttyReleased('1.5.0', answering(404))).toBe(false);
+  });
+
+  it.each([429, 503])('treats a %i as an error, not as unreleased', async (status) => {
+    await expect(isGhosttyReleased('1.5.0', answering(status))).rejects.toThrow(`v1.5.0: ${status}`);
   });
 });
 
