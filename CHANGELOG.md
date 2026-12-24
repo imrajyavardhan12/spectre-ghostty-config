@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
+
 ## [0.7.2] - 2026-12-01
 
 ### Fixed

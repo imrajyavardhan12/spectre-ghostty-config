@@ -1,6 +1,6 @@
 'use client';
 
-import { StrictMode } from 'react';
+import { Activity, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useConfigStore } from '@/lib/store/config-store';
@@ -147,6 +147,41 @@ describe('GhosttyPreview lifecycle', () => {
     unmount();
 
     expect(live()).toHaveLength(0);
+  });
+
+  // Fast Refresh and <Activity> run every effect's cleanup and then the effects again, but keep state and
+  // refs. The cleanup disposes the terminal, so the preview has to notice that it needs a new one.
+  describe('when effects re-run with state kept', () => {
+    const preview = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <GhosttyPreview />
+      </Activity>
+    );
+
+    it('creates the terminal again after a live preview is torn down', async () => {
+      const { rerender } = render(preview('visible'));
+      await screen.findByText('Live — updates as you edit');
+
+      rerender(preview('hidden'));
+      expect(mocks.terminalInstances[0].dispose).toHaveBeenCalledTimes(1);
+      rerender(preview('visible'));
+
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(2));
+      expect(mocks.terminalInstances[1].dispose).not.toHaveBeenCalled();
+      expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+    });
+
+    it('starts over when it is torn down while still loading', async () => {
+      mocks.initGhosttyMock.mockImplementationOnce(() => new Promise<void>(() => undefined));
+      const { rerender } = render(preview('visible'));
+      await waitFor(() => expect(mocks.initGhosttyMock).toHaveBeenCalledTimes(1));
+
+      rerender(preview('hidden'));
+      rerender(preview('visible'));
+
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+      expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+    });
   });
 
   it('applies configured background color and opacity to the preview window', async () => {
