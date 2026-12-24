@@ -1,10 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   DOCS_ONLY_REFERENCE_ANCHORS,
   createGhosttySchemaDriftReport,
   extractGhosttyConfigSourceOptionIds,
   extractGhosttyReferenceAnchorIds,
+  extractGhosttyReferenceReleases,
   findReferenceLag,
+  findReferenceLead,
   formatGhosttySchemaDriftReport,
 } from '@/lib/utils/schema-drift';
 
@@ -196,5 +198,103 @@ describe('findReferenceLag', () => {
     expect(text).toContain('Result: REFERENCE BEHIND GHOSTTY 1.4.0');
     expect(text).not.toContain('DRIFT DETECTED');
     expect(formatGhosttySchemaDriftReport(lagging)).toContain('Result: DRIFT DETECTED');
+  });
+});
+
+describe('extractGhosttyReferenceReleases', () => {
+  const heading = (id: string) => `<div class="JumplinkHeader-module__x__jumplinkHeader" id="${id}"><h2><code>${id}</code></h2></div>`;
+
+  it('reads the release an option states in a paragraph of its own', () => {
+    const html = `
+      ${heading('font-family')}<p class="t">The font.</p>
+      ${heading('window-close-tab-focus')}<p class="t">Which tab to focus.</p><p class="t">Available since: 1.5.0</p>
+      ${heading('link-osc8')}<p>Available since: 1.4</p>
+    `;
+
+    expect(extractGhosttyReferenceReleases(html)).toEqual(
+      new Map([
+        ['window-close-tab-focus', '1.5.0'],
+        ['link-osc8', '1.4.0'],
+      ])
+    );
+  });
+
+  it('ignores a release stated for one value or platform, which says nothing about the option', () => {
+    const html = `
+      ${heading('command')}<ul><li><p>direct (Available since: 1.5.0)</p></li></ul>
+      ${heading('window-decoration')}<ul><li><p>server</p><ul><li>GTK</li></ul><p>Available since: 1.5.0</p></li></ul>
+      ${heading('bell-features')}<p>Available since: 1.5.0 on GTK, 1.5.1 on macOS</p>
+    `;
+
+    expect(extractGhosttyReferenceReleases(html)).toEqual(new Map());
+  });
+});
+
+// ghostty.org can also follow Ghostty's main branch, so it lists options no release has yet.
+describe('findReferenceLead', () => {
+  const report = (referenceAnchorIds: string[], docsOnlyAnchorIds: string[] = []) =>
+    createGhosttySchemaDriftReport({
+      referenceAnchorIds,
+      localOptionIds: ['font-family', 'theme'],
+      docsOnlyAnchorIds,
+      referenceAnchorIdAliases: {},
+    });
+  const ahead = report(['font-family', 'theme', 'window-close-tab-focus']);
+  const stated = new Map([['window-close-tab-focus', '1.5.0']]);
+  const unreleased = async () => false;
+
+  it('explains an option that belongs to a release that is not out yet', async () => {
+    expect(await findReferenceLead(ahead, stated, '1.4.0', unreleased)).toEqual({
+      stableVersion: '1.4.0',
+      options: [{ id: 'window-close-tab-focus', release: '1.5.0' }],
+    });
+  });
+
+  it('is null once that release is out, so the check asks for the target to move', async () => {
+    const isReleased = vi.fn(async (version: string) => version === '1.5.0');
+
+    expect(await findReferenceLead(ahead, stated, '1.4.0', isReleased)).toBeNull();
+    expect(isReleased).toHaveBeenCalledWith('1.5.0');
+  });
+
+  it('is null when one of several releases is out', async () => {
+    const both = report(['font-family', 'theme', 'patch-option', 'window-close-tab-focus']);
+    const releases = new Map([...stated, ['patch-option', '1.4.1']]);
+
+    expect(await findReferenceLead(both, releases, '1.4.0', async (version) => version === '1.4.1')).toBeNull();
+    expect((await findReferenceLead(both, releases, '1.4.0', unreleased))?.options).toHaveLength(2);
+  });
+
+  it('is null when an option states no release, or one the target should already have', async () => {
+    expect(await findReferenceLead(ahead, new Map(), '1.4.0', unreleased)).toBeNull();
+    expect(await findReferenceLead(ahead, new Map([['window-close-tab-focus', '1.4.0']]), '1.4.0', unreleased)).toBeNull();
+    expect(await findReferenceLead(ahead, new Map([['window-close-tab-focus', '1.3.0']]), '1.4.0', unreleased)).toBeNull();
+  });
+
+  it('is null when the site also lacks an option Spectre has', async () => {
+    expect(await findReferenceLead(report(['font-family', 'window-close-tab-focus']), stated, '1.4.0', unreleased)).toBeNull();
+  });
+
+  it('is null when the docs-only allowlist is stale, and when nothing differs', async () => {
+    const stale = report(['font-family', 'theme', 'window-close-tab-focus'], ['key-tables']);
+
+    expect(await findReferenceLead(stale, stated, '1.4.0', unreleased)).toBeNull();
+    expect(await findReferenceLead(report(['font-family', 'theme']), stated, '1.4.0', unreleased)).toBeNull();
+  });
+
+  it('does not swallow a failed release lookup', async () => {
+    const lookup = async () => {
+      throw new Error('503');
+    };
+
+    await expect(findReferenceLead(ahead, stated, '1.4.0', lookup)).rejects.toThrow('503');
+  });
+
+  it('says in the report that a site ahead of the target is not drift', async () => {
+    const text = formatGhosttySchemaDriftReport(ahead, null, await findReferenceLead(ahead, stated, '1.4.0', unreleased));
+
+    expect(text).toContain('window-close-tab-focus (1.5.0)');
+    expect(text).toContain('Result: REFERENCE AHEAD OF GHOSTTY 1.4.0');
+    expect(text).not.toContain('DRIFT DETECTED');
   });
 });

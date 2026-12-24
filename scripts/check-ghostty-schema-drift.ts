@@ -6,15 +6,18 @@ import {
   createGhosttySchemaDriftReport,
   extractGhosttyConfigSourceOptionIds,
   extractGhosttyReferenceAnchorIds,
+  extractGhosttyReferenceReleases,
   findReferenceLag,
+  findReferenceLead,
   formatGhosttySchemaDriftReport,
   GHOSTTY_CONFIG_REFERENCE_URL,
 } from "../src/lib/utils/schema-drift";
 
 const GHOSTTY_STABLE_CONFIG_SOURCE_URL =
   `https://raw.githubusercontent.com/ghostty-org/ghostty/${compatibility.ghostty.configCommit}/src/config/Config.zig`;
-const GHOSTTY_TAGGED_CONFIG_SOURCE_URL =
-  `https://raw.githubusercontent.com/ghostty-org/ghostty/${compatibility.ghostty.tag}/src/config/Config.zig`;
+const taggedConfigSourceUrl = (tag: string) =>
+  `https://raw.githubusercontent.com/ghostty-org/ghostty/${tag}/src/config/Config.zig`;
+const USER_AGENT = "spectre-ghostty-config-schema-drift-check";
 
 async function fetchText(
   url: string,
@@ -24,7 +27,7 @@ async function fetchText(
   const response = await fetch(url, {
     headers: {
       Accept: accept,
-      "User-Agent": "spectre-ghostty-config-schema-drift-check",
+      "User-Agent": USER_AGENT,
     },
     signal: AbortSignal.timeout(30_000),
   });
@@ -36,6 +39,20 @@ async function fetchText(
   }
 
   return response.text();
+}
+
+/** Whether Ghostty has tagged this release. Anything but a clear yes or no is an error, not a "no". */
+async function isGhosttyReleased(version: string): Promise<boolean> {
+  const response = await fetch(taggedConfigSourceUrl(`v${version}`), {
+    method: "HEAD",
+    headers: { "User-Agent": USER_AGENT },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.ok) return true;
+  if (response.status === 404) return false;
+  throw new Error(
+    `Failed to check for Ghostty tag v${version}: ${response.status} ${response.statusText}`
+  );
 }
 
 function formatList(ids: string[]): string {
@@ -56,7 +73,7 @@ async function main() {
         `Ghostty commit ${compatibility.ghostty.configCommit} Config.zig`
       ),
       fetchText(
-        GHOSTTY_TAGGED_CONFIG_SOURCE_URL,
+        taggedConfigSourceUrl(compatibility.ghostty.tag),
         "text/plain",
         `Ghostty tag ${compatibility.ghostty.tag} Config.zig`
       ),
@@ -102,7 +119,16 @@ async function main() {
   const stableVersion = compatibility.ghostty.stableVersion;
   const referenceLag = findReferenceLag(referenceReport, allOptions, stableVersion);
 
-  console.log(formatGhosttySchemaDriftReport(referenceReport, referenceLag));
+  // It can also run ahead: it follows Ghostty's main branch, so it lists options before their release.
+  // Warn until that release is tagged, then fail, because the target has to move.
+  const referenceLead = await findReferenceLead(
+    referenceReport,
+    extractGhosttyReferenceReleases(referenceHtml),
+    stableVersion,
+    isGhosttyReleased
+  );
+
+  console.log(formatGhosttySchemaDriftReport(referenceReport, referenceLag, referenceLead));
   console.log("");
   console.log("Ghostty stable source compatibility check");
   console.log(
@@ -140,7 +166,14 @@ async function main() {
     );
   }
 
-  if ((!referenceReport.ok && !referenceLag) || !stableSourceOk) {
+  if (referenceLead && process.env.GITHUB_ACTIONS === "true") {
+    const names = referenceLead.options.map(({ id, release }) => `${id} (${release})`).join(", ");
+    console.log(
+      `::warning title=Ghostty reference ahead of ${stableVersion}::ghostty.org lists options from a release that isn't out yet: ${names}. Not drift until that release is tagged.`
+    );
+  }
+
+  if ((!referenceReport.ok && !referenceLag && !referenceLead) || !stableSourceOk) {
     process.exitCode = 1;
   }
 }

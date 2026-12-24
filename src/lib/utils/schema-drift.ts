@@ -1,3 +1,5 @@
+import { compareGhosttyVersions } from "@/lib/ghostty-versions";
+
 export const GHOSTTY_CONFIG_REFERENCE_URL = "https://ghostty.org/docs/config/reference";
 
 // These anchors are documentation sections inside the config reference, not
@@ -17,6 +19,10 @@ export const REFERENCE_ANCHOR_ID_ALIASES: Readonly<Record<string, string>> = {};
 const CONFIG_REFERENCE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const HTML_TAG_PATTERN = /<[^>]+>/g;
 const ID_ATTRIBUTE_PATTERN = /\bid=(['"])(.*?)\1/;
+// Only a paragraph that says nothing else, outside any list, dates the option itself. Elsewhere the same
+// words date one of its values ("direct (Available since: 1.2.0)") or one platform.
+const OPTION_RELEASE_PATTERN = /<p\b[^>]*>\s*Available since:?\s+(\d+)\.(\d+)(?:\.(\d+))?\.?\s*<\/p>/i;
+const INNERMOST_LIST_PATTERN = /<(ul|ol)\b[^>]*>(?:(?!<(?:ul|ol)\b)[\s\S])*?<\/\1>/g;
 const QUOTED_CONFIG_FIELD_PATTERN = /^@"([^"]+)"\s*:/;
 const PLAIN_CONFIG_FIELD_PATTERN = /^([a-z][a-z0-9-]*)\s*:/;
 
@@ -60,11 +66,11 @@ function decodeHtmlAttribute(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-export function extractGhosttyReferenceAnchorIds(html: string): string[] {
-  const ids: string[] = [];
-  let match: RegExpExecArray | null;
+/** Each heading of the reference, with the HTML up to the next one. */
+function referenceSections(html: string): Array<{ id: string; body: string }> {
+  const headings: Array<{ id: string; start: number }> = [];
 
-  while ((match = HTML_TAG_PATTERN.exec(html)) !== null) {
+  for (const match of html.matchAll(HTML_TAG_PATTERN)) {
     const tag = match[0];
 
     // Ghostty's docs render every config-reference heading through a
@@ -79,11 +85,32 @@ export function extractGhosttyReferenceAnchorIds(html: string): string[] {
 
     const id = decodeHtmlAttribute(idMatch[2]);
     if (CONFIG_REFERENCE_ID_PATTERN.test(id)) {
-      ids.push(id);
+      headings.push({ id, start: match.index });
     }
   }
 
-  return uniqueInOrder(ids);
+  return headings.map(({ id, start }, index) => ({ id, body: html.slice(start, headings[index + 1]?.start) }));
+}
+
+export function extractGhosttyReferenceAnchorIds(html: string): string[] {
+  return uniqueInOrder(referenceSections(html).map((section) => section.id));
+}
+
+function withoutLists(html: string): string {
+  const stripped = html.replace(INNERMOST_LIST_PATTERN, "");
+  return stripped === html ? html : withoutLists(stripped);
+}
+
+/** The release each option says it arrived in, for the options that say so. */
+export function extractGhosttyReferenceReleases(html: string): Map<string, string> {
+  const releases = new Map<string, string>();
+
+  for (const { id, body } of referenceSections(html)) {
+    const match = OPTION_RELEASE_PATTERN.exec(withoutLists(body));
+    if (match) releases.set(id, `${match[1]}.${match[2]}.${match[3] ?? "0"}`);
+  }
+
+  return releases;
 }
 
 /**
@@ -225,17 +252,53 @@ export function findReferenceLag(
     : null;
 }
 
+/** Options the site lists before the release that brings them is out. */
+export interface ReferenceLead {
+  /** The stable target the site is ahead of. */
+  stableVersion: string;
+  options: Array<{ id: string; release: string }>;
+}
+
+/**
+ * Whether the only differences between the live reference and the local schema are options from a
+ * Ghostty release that isn't out yet, which the site lists when it follows Ghostty's main branch.
+ * Every such option has to say which release it belongs to, and that release has to be newer than the
+ * target and unreleased. Once it is out this returns null, so the check fails until the target moves.
+ * Returns null for any other drift, and when nothing differs.
+ */
+export async function findReferenceLead(
+  report: GhosttySchemaDriftReport,
+  statedReleases: ReadonlyMap<string, string>,
+  stableVersion: string,
+  isReleased: (version: string) => Promise<boolean>
+): Promise<ReferenceLead | null> {
+  if (report.missingLocalOptionIds.length === 0 || report.extraLocalOptionIds.length > 0) return null;
+  if (report.staleDocsOnlyAnchorIds.length > 0 || report.staleReferenceAnchorIdAliases.length > 0) return null;
+
+  const options: ReferenceLead["options"] = [];
+  for (const id of report.missingLocalOptionIds) {
+    const release = statedReleases.get(id);
+    if (!release || compareGhosttyVersions(release, stableVersion) <= 0) return null;
+    options.push({ id, release });
+  }
+
+  const releases = uniqueInOrder(options.map((option) => option.release));
+  const released = await Promise.all(releases.map((release) => isReleased(release)));
+  return released.some(Boolean) ? null : { stableVersion, options };
+}
+
 function formatList(ids: string[]): string {
   return ids.length === 0 ? "  none" : ids.map((id) => `  - ${id}`).join("\n");
 }
 
 /**
- * The report as text. Pass the lag findReferenceLag found to describe a site that is behind the stable
- * release as such instead of as drift.
+ * The report as text. Pass the lag findReferenceLag found, or the lead findReferenceLead found, to
+ * describe a site that is behind or ahead of the stable release as such instead of as drift.
  */
 export function formatGhosttySchemaDriftReport(
   report: GhosttySchemaDriftReport,
-  lag: ReferenceLag | null = null
+  lag: ReferenceLag | null = null,
+  lead: ReferenceLead | null = null
 ): string {
   const lines = [
     "Ghostty schema drift check",
@@ -275,6 +338,15 @@ export function formatGhosttySchemaDriftReport(
       "authority for the target.",
       "",
       `Result: REFERENCE BEHIND GHOSTTY ${lag.stableVersion}`
+    );
+  } else if (!report.ok && lead) {
+    lines.push(
+      "",
+      "Every difference is an option from a Ghostty release that isn't out yet:",
+      formatList(lead.options.map(({ id, release }) => `${id} (${release})`)),
+      "This check fails once that release is out, until the stable target moves to it.",
+      "",
+      `Result: REFERENCE AHEAD OF GHOSTTY ${lead.stableVersion}`
     );
   } else {
     lines.push("", report.ok ? "Result: OK" : "Result: DRIFT DETECTED");
