@@ -343,6 +343,24 @@ test("the import review with errors has no automatically detectable WCAG A or AA
   expect(await findAccessibilityViolations(page)).toEqual([]);
 });
 
+test("the import review with sensitive settings has no automatically detectable WCAG A or AA violations", async ({
+  page,
+}) => {
+  await openImportReview(
+    page,
+    Buffer.from(
+      "font-size = 16\ncommand = /bin/zsh -l\nclipboard-paste-protection = false\n"
+    )
+  );
+
+  await expect(
+    page.getByRole("heading", {
+      name: "This config runs programs or changes security settings",
+    })
+  ).toBeVisible();
+  expect(await findAccessibilityViolations(page)).toEqual([]);
+});
+
 test("the mobile import review remains usable without horizontal overflow", async ({
   page,
 }) => {

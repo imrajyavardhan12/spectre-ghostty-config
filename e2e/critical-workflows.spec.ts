@@ -148,6 +148,38 @@ test("a user can import and export a Ghostty configuration", async ({ page }) =>
   expect(downloadedConfig).toContain("cursor-style = bar");
 });
 
+test("a user importing a config is warned about sensitive settings", async ({
+  page,
+}) => {
+  await page.goto("/editor");
+
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import Config" }).click();
+  const fileChooser = await fileChooserPromise;
+  await fileChooser.setFiles({
+    name: "config",
+    mimeType: "text/plain",
+    buffer: Buffer.from(
+      [
+        "font-size = 16",
+        "initial-command = /usr/bin/htop",
+        "clipboard-read = allow",
+      ].join("\n") + "\n"
+    ),
+  });
+
+  await expect(
+    page.getByRole("heading", { name: "Review import" })
+  ).toBeVisible();
+  const warning = page.getByRole("region", {
+    name: "This config runs programs or changes security settings",
+  });
+  await expect(warning).toBeVisible();
+  await expect(warning).toContainText("initial-command = /usr/bin/htop");
+  await expect(warning).toContainText("clipboard-read = allow");
+  await expect(warning).not.toContainText("font-size");
+});
+
 test("a user can explicitly import valid settings from a partially invalid file", async ({
   page,
 }) => {
