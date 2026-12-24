@@ -134,7 +134,8 @@ export function extractGhosttyReferenceReleases(html: string): Map<string, strin
   let groupRelease: string | undefined;
 
   for (const { id, body } of referenceSections(html).reverse()) {
-    if (/<p[\s>]/.test(body)) groupRelease = statedRelease(body);
+    const isBareHeading = body.replace(HTML_TAG_PATTERN, "").trim() === id;
+    if (!isBareHeading) groupRelease = statedRelease(body);
     if (groupRelease) releases.set(id, groupRelease);
   }
 

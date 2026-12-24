@@ -244,6 +244,15 @@ describe('extractGhosttyReferenceReleases', () => {
     );
   });
 
+  it.each(['<p>Text.</p>', '<ul><li>on</li></ul>', '<pre>example</pre>'])(
+    'does not lend the next release to an option with text of its own: %s',
+    (body) => {
+      const html = `${heading('undated-option')}${body}${heading('new-option')}<p>Available since: 1.5.0</p>`;
+
+      expect(extractGhosttyReferenceReleases(html)).toEqual(new Map([['new-option', '1.5.0']]));
+    }
+  );
+
   it('ignores a release stated for one value, which says nothing about the option', () => {
     const html = `
       ${heading('command')}<ul><li><p>direct</p></li></ul><p>Run it in a shell. (Available since: 1.5.0)</p>
