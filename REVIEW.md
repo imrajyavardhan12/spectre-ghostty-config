@@ -42,7 +42,8 @@ What a reviewer should look for here, most important first. `CLAUDE.md` has the 
 
 ## Skip
 
-- Generated files: `src/data/ghostty-default-keybinds.ts` and `src/data/ghostty-builtin-themes.ts` (regenerate, never
+- Generated files: `src/data/ghostty-default-keybinds.ts`, `src/data/ghostty-builtin-themes.ts`,
+  `public/ghostty-themes.json`, and `src/data/ghostty-x11-colors.ts` (regenerate, never
   hand-edit; review the script or the pinned version instead), and `bun.lock`.
 - `coverage/`, `playwright-report/`, `test-results/`, `local-docs/`, and `screenshots/*.png`.
 - Formatting. No formatter is enforced; ESLint decides what counts.
