@@ -14,6 +14,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Fixed
 
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
+- In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
 
 ## [0.7.2] - 2026-12-01
 

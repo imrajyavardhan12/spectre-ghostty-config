@@ -259,7 +259,9 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
 
   // Cleanup on unmount. Invalidate pending initialization before disposing,
   // otherwise a late WASM import could attach a terminal to a container that
-  // is no longer mounted.
+  // is no longer mounted. Fast Refresh and <Activity> also run this, then run
+  // the effects again with state kept: going back to idle makes the effect above
+  // create a new terminal instead of leaving a "ready" preview with nothing in it.
   useEffect(() => {
     return () => {
       creationRequestRef.current += 1;
@@ -267,6 +269,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
         clearTimeout(debounceTimerRef.current);
       }
       disposeTerminal();
+      setLoadingState("idle");
     };
   }, [disposeTerminal]);
 
