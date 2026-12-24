@@ -120,6 +120,45 @@ describe('SharePage', () => {
     expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('font-size = 16'));
   });
 
+  it('ignores an older copy that settles after a newer one', async () => {
+    const settle: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const writeText = vi.fn(() => new Promise<void>((resolve, reject) => settle.push({ resolve, reject })));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    render(<SharePage />);
+    const copy = screen.getByRole('button', { name: 'Copy config' });
+    fireEvent.click(copy);
+    fireEvent.click(copy);
+
+    await act(async () => settle[1].resolve());
+    await act(async () => settle[0].reject(new Error('denied')));
+
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn.t copy to the clipboard/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the download URL alive while the save starts', () => {
+    const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:shared-config'), revokeObjectURL });
+    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+
+    try {
+      render(<SharePage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+      expect(downloadClick).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:shared-config');
+    } finally {
+      vi.useRealTimers();
+      downloadClick.mockRestore();
+      Object.assign(URL, original);
+    }
+  });
+
   it('shows the invalid-link page for a corrupted payload', () => {
     currentSearchParams = new URLSearchParams('c=not-a-real-payload');
 

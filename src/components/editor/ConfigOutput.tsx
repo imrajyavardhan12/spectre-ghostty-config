@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Copy, Check, Code, Download, FileText, Share2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,26 +21,94 @@ import { downloadConfigFile } from "@/lib/utils/download-config";
 import { generateShareUrl } from "@/lib/utils/url-share";
 import { cn } from "@/lib/utils";
 
+export interface ClipboardStatus {
+  message: string;
+  isError: boolean;
+}
+
+/** Always mounted so screen readers announce clipboard feedback when it appears. */
+export function ClipboardStatusNotice({ status }: { status: ClipboardStatus | null }) {
+  return (
+    <div
+      role="status"
+      className={
+        status?.isError
+          ? "border-b border-destructive-border bg-destructive-soft px-4 py-2 text-xs text-destructive-foreground"
+          : "sr-only"
+      }
+    >
+      {status?.message ?? ""}
+    </div>
+  );
+}
+
 /** Copy, download and share the generated file. `compact` is the docked pane's header version. */
-export function ConfigActions({ compact = false }: { compact?: boolean }) {
+export function ConfigActions({
+  compact = false,
+  onClipboardStatus,
+}: {
+  compact?: boolean;
+  onClipboardStatus?: (status: ClipboardStatus | null) => void;
+}) {
   const config = useConfigStore((state) => state.config);
   const appliedTheme = useConfigStore((state) => state.appliedTheme);
   const exportConfig = useConfigStore((state) => state.exportConfig);
-  const [copied, setCopied] = useState(false);
-  const [linkCopied, setLinkCopied] = useState(false);
+  const [feedback, setFeedback] = useState<"idle" | "copied" | "linkCopied">("idle");
+  const resetTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const requestIdRef = useRef(0);
 
   // Controlled tooltip states to fix Firefox tooltip stuck issue
   const [copyTooltipOpen, setCopyTooltipOpen] = useState(false);
   const [downloadTooltipOpen, setDownloadTooltipOpen] = useState(false);
   const [shareTooltipOpen, setShareTooltipOpen] = useState(false);
 
+  useEffect(
+    () => () => {
+      requestIdRef.current += 1;
+      clearTimeout(resetTimerRef.current);
+    },
+    []
+  );
+
+  const copied = feedback === "copied";
+  const linkCopied = feedback === "linkCopied";
   const modifiedCount = Object.keys(config).length;
 
-  const handleCopy = async () => {
+  const writeToClipboard = async (
+    text: string,
+    successState: "copied" | "linkCopied",
+    successMessage: string,
+    failureMessage: string
+  ) => {
+    const requestId = ++requestIdRef.current;
+    clearTimeout(resetTimerRef.current);
+    try {
+      await navigator.clipboard.writeText(text);
+      if (requestId !== requestIdRef.current) return;
+      setFeedback(successState);
+      onClipboardStatus?.({ message: successMessage, isError: false });
+      resetTimerRef.current = setTimeout(() => {
+        setFeedback("idle");
+        onClipboardStatus?.(null);
+      }, 2000);
+    } catch {
+      if (requestId !== requestIdRef.current) return;
+      setFeedback("idle");
+      onClipboardStatus?.({ message: failureMessage, isError: true });
+      resetTimerRef.current = setTimeout(() => {
+        onClipboardStatus?.(null);
+      }, 8000);
+    }
+  };
+
+  const handleCopy = () => {
     setCopyTooltipOpen(false);
-    await navigator.clipboard.writeText(exportConfig());
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    void writeToClipboard(
+      exportConfig(),
+      "copied",
+      "Config copied to the clipboard",
+      "Couldn’t copy to the clipboard. Select the config below and copy it instead."
+    );
   };
 
   const handleDownload = () => {
@@ -48,12 +116,14 @@ export function ConfigActions({ compact = false }: { compact?: boolean }) {
     downloadConfigFile(exportConfig());
   };
 
-  const handleShare = async () => {
+  const handleShare = () => {
     setShareTooltipOpen(false);
-    const shareUrl = generateShareUrl(config, appliedTheme);
-    await navigator.clipboard.writeText(shareUrl);
-    setLinkCopied(true);
-    setTimeout(() => setLinkCopied(false), 2000);
+    void writeToClipboard(
+      generateShareUrl(config, appliedTheme),
+      "linkCopied",
+      "Share link copied to the clipboard",
+      "Couldn’t copy the share link. Check clipboard permission and try again."
+    );
   };
 
   // In the pane header only Copy keeps its word; Download and Share are icons with names.
@@ -138,6 +208,7 @@ export function ConfigActions({ compact = false }: { compact?: boolean }) {
 export function ConfigFileContent({ showActions = true }: { showActions?: boolean }) {
   const config = useConfigStore((state) => state.config);
   const exportConfig = useConfigStore((state) => state.exportConfig);
+  const [clipboardStatus, setClipboardStatus] = useState<ClipboardStatus | null>(null);
 
   const configString = exportConfig();
   const modifiedCount = Object.keys(config).length;
@@ -146,9 +217,12 @@ export function ConfigFileContent({ showActions = true }: { showActions?: boolea
   return (
     <>
       {showActions && (
-        <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-6 py-3">
-          <ConfigActions />
-        </div>
+        <>
+          <div className="flex items-center gap-2 border-b border-border bg-muted/30 px-6 py-3">
+            <ConfigActions onClipboardStatus={setClipboardStatus} />
+          </div>
+          <ClipboardStatusNotice status={clipboardStatus} />
+        </>
       )}
 
       {/* Plain overflow, so a long line (a keybind, a shader path) scrolls sideways instead of clipping. */}

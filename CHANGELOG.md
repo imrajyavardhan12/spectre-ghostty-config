@@ -15,6 +15,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
 - In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
+- Copy and Share in the editor's config pane say so when the browser refuses the clipboard, instead of doing nothing. Copy points to the text below to select by hand, and a slow copy that finishes late no longer overwrites the result of a newer one, there or on the shared-config page.
+- Export in the header and Download on the shared-config page keep the file available while the save starts, as the config pane's Download already did; some mobile browsers could cancel it. Export also starts at once instead of after a short delay.
 
 ## [0.7.2] - 2026-12-01
 

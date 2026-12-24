@@ -52,6 +52,7 @@ import {
 } from "@/lib/utils/config-import-coordinator";
 import type { ConfigValues } from "@/lib/schema/types";
 import { SPECTRE_VERSION } from "@/lib/version";
+import { downloadConfigFile } from "@/lib/utils/download-config";
 
 const GITHUB_URL = "https://github.com/imrajyavardhan12/spectre-ghostty-config";
 const GHOSTTY_DOCS_URL = "https://ghostty.org/docs/config";
@@ -88,7 +89,7 @@ export function Header() {
   const canRedo = useCanRedo();
   const [historyMessage, setHistoryMessage] = useState("");
   const modifiedCount = Object.keys(config).length;
-  const [exportState, setExportState] = useState<"idle" | "loading" | "success">("idle");
+  const [exportState, setExportState] = useState<"idle" | "success">("idle");
   const [importState, setImportState] = useState<"idle" | "loading" | "success">("idle");
   const [importStatusMessage, setImportStatusMessage] = useState("");
   const [importErrorMessage, setImportErrorMessage] = useState("");
@@ -105,6 +106,7 @@ export function Header() {
   const isWide = useMediaQuery(WIDE_QUERY);
   const isTablet = useMediaQuery(TABLET_QUERY);
   const importFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const exportFeedbackTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const importCoordinatorRef = useRef<ImportFileCoordinator | null>(null);
 
   const clearImportFeedbackTimer = () => {
@@ -189,28 +191,15 @@ export function Header() {
       if (importFeedbackTimerRef.current !== null) {
         clearTimeout(importFeedbackTimerRef.current);
       }
+      clearTimeout(exportFeedbackTimerRef.current);
     };
   }, []);
 
-  const handleExport = async () => {
-    setExportState("loading");
-    
-    // Simulate slight delay for feedback
-    await new Promise(resolve => setTimeout(resolve, 300));
-    
-    const configString = exportConfig();
-    const blob = new Blob([configString], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "config";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-    
+  const handleExport = () => {
+    downloadConfigFile(exportConfig());
     setExportState("success");
-    setTimeout(() => setExportState("idle"), 2000);
+    clearTimeout(exportFeedbackTimerRef.current);
+    exportFeedbackTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
   };
 
   const handleImport = () => {
