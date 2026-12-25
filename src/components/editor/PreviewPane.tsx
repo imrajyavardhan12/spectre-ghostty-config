@@ -11,6 +11,7 @@ import {
 } from "@/components/editor/ConfigOutput";
 import { GhosttyPreview } from "@/components/preview";
 import { useConfigStore } from "@/lib/store/config-store";
+import { useHandOverFocus } from "@/lib/hooks/use-hand-over-focus";
 import { cn } from "@/lib/utils";
 
 export type PreviewPaneTab = "preview" | "config";
@@ -33,8 +34,10 @@ const TABS: Array<{ id: PreviewPaneTab; label: string; icon: typeof Monitor }> =
 
 /** Docked right-hand pane on wide screens: live terminal preview and the generated file. */
 export function PreviewPane(props: PreviewPaneProps) {
+  const ref = useHandOverFocus<HTMLElement>("preview");
   return (
     <aside
+      ref={ref}
       aria-label="Preview and generated config"
       className="sticky top-14 flex h-[calc(100dvh-3.5rem)] w-[42%] max-w-[680px] shrink-0 flex-col border-l border-border bg-background"
     >
@@ -65,6 +68,7 @@ export function PreviewPaneBody({ tab, onTabChange, onCollapse, inSheet = false 
               role="tab"
               id={`preview-pane-tab-${id}`}
               aria-selected={tab === id}
+              data-focus-fallback={!inSheet && tab === id ? "preview" : undefined}
               aria-controls={`preview-pane-panel-${id}`}
               onClick={() => onTabChange(id)}
               className={cn(

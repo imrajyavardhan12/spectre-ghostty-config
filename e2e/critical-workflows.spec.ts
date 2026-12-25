@@ -1355,6 +1355,187 @@ for (const { name, slot, width, trigger } of [
   });
 }
 
+test("closing the search palette gives focus back to where it was opened", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  const button = page.getByRole("button", { name: /Search \d+ options/ });
+  const palette = page.getByRole("dialog", { name: "Search Settings" });
+
+  await button.press("Enter");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+
+  const field = page.locator("#option-font-size input").first();
+  await field.focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(palette).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+
+  // Presets opened from the palette hands focus back to the same place.
+  await button.press("Enter");
+  await palette.getByRole("option", { name: "Open presets" }).click();
+  const presets = page.getByRole("dialog", { name: "Presets", exact: true });
+  await expect(presets).toBeVisible();
+  await expect(palette).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(presets).toHaveCount(0);
+  await expect(button).toBeFocused();
+});
+
+test("the search palette stays closed while another dialog is open", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  const button = page.getByRole("button", { name: "Configuration presets", exact: true });
+  await button.press("Enter");
+  const presets = page.getByRole("dialog", { name: "Presets", exact: true });
+  await expect(presets).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  // Long enough for a palette to have opened.
+  await page.waitForTimeout(300);
+  await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(1);
+  await expect(presets).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+});
+
+test("closing the search palette focuses the search button when what had focus is gone", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  // The page listens for the shortcut by the time the preview runs. Nothing has focus yet.
+  await expect(page.getByText("Live — updates as you edit")).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Search \d+ options/ })).toBeFocused();
+
+  await page.getByRole("button", { name: "More actions" }).press("Enter");
+  await expect(page.getByRole("menuitem").first()).toBeFocused();
+  await page.keyboard.press("ControlOrMeta+k");
+  // While the menu fades out it still takes Escape.
+  await expect(page.locator("[data-slot=dropdown-menu-content]")).toHaveCount(0);
+  await expect(page.getByRole("combobox", { name: "Search" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: /Search \d+ options/ })).toBeFocused();
+});
+
+test("a button's tooltip opens on Tab but not when focus comes back to it", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  const button = page.getByRole("button", { name: "Search settings", exact: true });
+  await button.click();
+  await page.getByRole("dialog", { name: "Search Settings" }).getByRole("button", { name: "Close" }).click();
+  await expect(button).toBeFocused();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole("tooltip")).toHaveCount(0);
+
+  // Also when nothing had focus before the Tab.
+  await button.evaluate((element) => element.blur());
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: "More actions" })).toBeFocused();
+  await expect(page.getByRole("tooltip")).toContainText("More actions");
+});
+
+test("focus follows the preview when it docks, collapses or changes size", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "Preview and generated config" });
+  const openPreview = page.getByRole("button", { name: "Open Preview" });
+  const paneTab = page.getByRole("complementary", { name: "Preview and generated config" }).getByRole("tab", { name: "Preview" });
+
+  // The phone button that opened the sheet is hidden at tablet width.
+  await page.getByRole("button", { name: "Preview", exact: true }).press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 900, height: 844 });
+  await page.keyboard.press("Escape");
+  await expect(openPreview).toBeFocused();
+
+  // Widening replaces the sheet, and the button that opened it, with the docked pane.
+  await openPreview.press("Enter");
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(paneTab).toBeFocused();
+
+  await page.getByRole("button", { name: "Collapse preview pane" }).press("Enter");
+  await expect(openPreview).toBeFocused();
+  await openPreview.press("Enter");
+  await expect(paneTab).toBeFocused();
+
+  // Resizing swaps the pane and its floating button without either being pressed.
+  await page.setViewportSize({ width: 900, height: 844 });
+  await expect(openPreview).toBeFocused();
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(paneTab).toBeFocused();
+});
+
+test("an import started from the search palette gives focus back to where it was opened", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  const field = page.locator("#option-font-size input").first();
+  await field.focus();
+  await page.keyboard.press("ControlOrMeta+k");
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("option", { name: "Import config…" }).click();
+  // Choosing a file takes longer than the palette needs to close.
+  await expect(page.locator("[data-slot=dialog-content]")).toHaveCount(0);
+  await (await fileChooserPromise).setFiles({
+    name: "config",
+    mimeType: "text/plain",
+    buffer: Buffer.from("font-size = 18\n"),
+  });
+  await expect(page.getByRole("heading", { name: "Review import" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(field).toBeFocused();
+});
+
+test("choosing an option in the search palette moves focus to its row", async ({ page }) => {
+  await page.goto("/editor");
+  await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+  await page.getByRole("button", { name: /Search \d+ options/ }).press("Enter");
+  await page.getByRole("combobox", { name: "Search" }).fill("cursor-style");
+  await page.keyboard.press("Enter");
+
+  const row = page.locator("#option-cursor-style");
+  await expect(row).toBeFocused();
+  await expect(row).toBeInViewport();
+  // The next Tab reaches the option's own controls.
+  await page.keyboard.press("Tab");
+  await expect(row.locator(":focus")).toHaveCount(1);
+});
+
+test("closing the editor's preview sheet gives focus back to the button that opened it", async ({ page }) => {
+  for (const [width, names] of [[390, ["Preview", "Config"]], [900, ["Open Preview", "View Config"]]] as const) {
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto("/editor");
+    await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+    for (const name of names) {
+      const button = page.getByRole("button", { name, exact: true });
+      await button.press("Enter");
+      await expect(page.getByRole("dialog", { name: "Preview and generated config" })).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(button).toBeFocused();
+    }
+  }
+});
+
+test("spinners and page scrolling don't animate when reduced motion is on", async ({ page }) => {
+  await page.goto("/editor");
+  const motion = () =>
+    page.evaluate(() => {
+      const spinner = document.body.appendChild(document.createElement("span"));
+      spinner.className = "animate-spin";
+      const styles = [getComputedStyle(spinner).animationName, getComputedStyle(document.documentElement).scrollBehavior];
+      spinner.remove();
+      return styles;
+    });
+  expect(await motion()).toEqual(["spin", "smooth"]);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  expect(await motion()).toEqual(["none", "auto"]);
+});
+
 test("dialogs and sheets open without moving when reduced motion is on", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.setViewportSize({ width: 390, height: 844 });

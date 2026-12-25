@@ -26,7 +26,9 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Fixed
 
 - A dialog or side sheet reopened right after closing it no longer comes back under its own dark overlay, where a click closed it instead of reaching it.
-- Dialogs, side sheets, menus and tooltips open and close without moving when your system asks for reduced motion.
+- Dialogs, side sheets, menus and tooltips open and close without moving when your system asks for reduced motion. Loading spinners and page scrolling respect it too.
+- Closing the search palette or the editor's preview sheet puts keyboard focus back where it was. Choosing an option in the palette moves focus to that option. Docking or collapsing the preview pane keeps focus with it.
+- The search shortcut does nothing while another dialog is open, instead of opening the palette on top of it.
 - `background-opacity` fades only the background in the preview. It used to fade the text too, which Ghostty keeps at full strength.
 - With no colors set, the preview shows Ghostty's own default colors. It used to show Tokyo Night's.
 - The preview draws black text as black instead of light gray, and understands `cell-foreground` and `cell-background` for the cursor and selection.
