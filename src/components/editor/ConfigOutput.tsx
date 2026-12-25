@@ -207,10 +207,10 @@ export function ConfigActions({
 /** The generated file with line numbers; the sheet and the editor's preview pane both show it. */
 export function ConfigFileContent({ showActions = true }: { showActions?: boolean }) {
   const config = useConfigStore((state) => state.config);
-  const exportConfig = useConfigStore((state) => state.exportConfig);
+  // Selects the text itself, so anything that changes the file (the target version, the theme name) shows here.
+  const configString = useConfigStore((state) => state.exportConfig());
   const [clipboardStatus, setClipboardStatus] = useState<ClipboardStatus | null>(null);
 
-  const configString = exportConfig();
   const modifiedCount = Object.keys(config).length;
   const lines = configString.split("\n");
 

@@ -25,6 +25,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ### Fixed
 
+- The editor's config pane updates when you change the target Ghostty version, instead of showing the old version's warnings until the next edit.
+- Undo and redo restore the name of the applied theme along with its colors, so the `# Theme:` line in the exported file and in a share link matches them.
 - A value in double quotes that also holds a Unicode line separator keeps its quotes on export.
 - Settings no longer vanish from an import, export or share link because Spectre had the wrong Ghostty default. `clipboard-write = ask` was dropped, which left Ghostty allowing every clipboard write. Also affected: `title-report = true`, `custom-shader-animation = false`, `window-position-x` and `window-position-y` at 0, `macos-option-as-alt = false`, `auto-update = off`, `auto-update-channel = stable`, `alpha-blending = native`, and the Linux cgroup limits at 0. A setting dropped by an earlier version can't be recovered: import your config again, or set it again.
 - Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
