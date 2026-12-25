@@ -85,10 +85,17 @@ export function isChoiceSupportedIn(optionId: string, value: unknown, targetVers
   return since === undefined || compareGhosttyVersions(targetVersion, since) >= 0;
 }
 
+/** Release that stopped accepting an enum value, or undefined when every later release still reads it. */
+export function getChoiceRemovedIn(optionId: string, value: unknown): string | undefined {
+  const option = getConfigOption(optionId);
+  if (option?.type !== "enum") return undefined;
+  return option.options.find((choice) => choice.value === value)?.removedIn;
+}
+
 /**
  * The choices to offer for an enum option on this target. Values newer than the
  * target are labelled with the release that adds them, or left out when newer
- * options are hidden. Values the target has already superseded are left out too,
+ * options are hidden. Values the target has already superseded or removed are left out too,
  * except for the one currently selected, so a saved config never shows a blank.
  */
 export function getVisibleChoices(
@@ -99,11 +106,17 @@ export function getVisibleChoices(
 ): EnumChoice[] {
   const choices: EnumChoice[] = [];
   for (const choice of option.options) {
+    const removed = choice.removedIn && compareGhosttyVersions(targetVersion, choice.removedIn) >= 0;
     if (choice.value !== currentValue) {
+      if (removed) continue;
       if (choice.deprecatedIn && compareGhosttyVersions(targetVersion, choice.deprecatedIn) >= 0) continue;
       if (choice.sinceVersion && compareGhosttyVersions(targetVersion, choice.sinceVersion) < 0 && hideUnsupported) continue;
     }
     const newer = choice.sinceVersion && compareGhosttyVersions(targetVersion, choice.sinceVersion) < 0;
+    if (removed) {
+      choices.push({ ...choice, label: `${choice.label} (removed in ${shortGhosttyVersion(choice.removedIn!)})` });
+      continue;
+    }
     choices.push(newer ? { ...choice, label: `${choice.label} (${shortGhosttyVersion(choice.sinceVersion!)}+)` } : choice);
   }
   return choices;

@@ -98,6 +98,8 @@ export interface EnumChoice {
   sinceVersion?: string;
   /** Release that superseded this value. Ghostty still accepts it as an alias. */
   deprecatedIn?: string;
+  /** Release that stopped accepting this value. */
+  removedIn?: string;
 }
 
 export interface EnumOption extends BaseConfigOption {

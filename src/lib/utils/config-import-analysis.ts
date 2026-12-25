@@ -14,9 +14,11 @@ import {
   normalizeConfigValues,
 } from "@/lib/utils/config-normalization";
 import {
+  parseZigInteger,
   validateConfigValue,
   validateGhosttyColor,
 } from "@/lib/utils/config-validation";
+import { getChoiceRemovedIn, shortGhosttyVersion } from "@/lib/ghostty-versions";
 import { parsePaletteEntryDetailed } from "@/lib/utils/palette";
 import { validateImportedKeybind } from "@/lib/utils/keybind-validation";
 
@@ -41,6 +43,7 @@ export type ImportDiagnosticCode =
   | "invalid-boolean"
   | "invalid-number"
   | "invalid-limit"
+  | "invalid-escape"
   | "invalid-padding"
   | "unsupported-number-form"
   | "unsupported-number-range"
@@ -61,6 +64,7 @@ export type ImportDiagnosticCode =
   | "keybind-runtime-dependent"
   | "config-file-not-resolved"
   | "invalid-enum"
+  | "removed-choice"
   | "invalid-color"
   | "invalid-duration";
 
@@ -164,7 +168,12 @@ const FALSE_BOOLEAN_TOKENS = new Set(["0", "f", "F", "false"]);
 const UNLIMITED_NUMBER_OPTIONS = new Set(["scrollback-limit-bytes", "clipboard-write-limit-bytes"]);
 
 const FLOAT_PATTERN = /^[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
-const INTEGER_PATTERN = /^(?:0[xX][0-9a-fA-F]+|0[oO][0-7]+|0[bB][01]+|[0-9]+)$/;
+// Float forms Ghostty reads that the editor has no way to show.
+const UNSUPPORTED_FLOAT_PATTERN = /^[+-]?(?:inf|infinity|nan|0x[0-9a-f]+(?:\.[0-9a-f]*)?(?:p[+-]?\d+)?)$/i;
+// Enums Ghostty also reads as a boolean, in any of its boolean spellings.
+const BOOLEAN_ENUM_OPTIONS = new Set(["window-decoration", "cursor-style-blink"]);
+// Two names Ghostty gives the same position.
+const CENTER_ALIAS = { key: "background-image-position", from: "center-center", to: "center" };
 
 function parseBoolean(value: string): boolean | null {
   if (TRUE_BOOLEAN_TOKENS.has(value)) return true;
@@ -172,9 +181,17 @@ function parseBoolean(value: string): boolean | null {
   return null;
 }
 
+/** The choice a value names, for the few that Ghostty lets you spell more than one way. */
+function parseEnumChoice(key: string, value: string): string {
+  if (key === CENTER_ALIAS.key && value === CENTER_ALIAS.from) return CENTER_ALIAS.to;
+  const parsed = BOOLEAN_ENUM_OPTIONS.has(key) ? parseBoolean(value) : null;
+  return parsed === null ? value : String(parsed);
+}
+
 type NumberParseResult =
   | { status: "valid"; value: number }
   | { status: "invalid" }
+  | { status: "unsupported-form" }
   | { status: "unsupported-range" };
 
 function parseInteger(
@@ -182,38 +199,23 @@ function parseInteger(
   signed: boolean,
   bits: 8 | 16 | 32 | 64
 ): NumberParseResult {
+  const parsed = parseZigInteger(value);
+  if (parsed === null) return { status: "invalid" };
+
   const zero = BigInt(0);
   const one = BigInt(1);
-  let unsignedValue = value;
-  let multiplier = one;
-
-  if (value.startsWith("+") || value.startsWith("-")) {
-    if (value[0] === "-" && !signed) return { status: "invalid" };
-    multiplier = value[0] === "-" ? BigInt(-1) : one;
-    unsignedValue = value.slice(1);
-  }
-
-  if (!INTEGER_PATTERN.test(unsignedValue)) return { status: "invalid" };
-
-  try {
-    const parsed = BigInt(unsignedValue) * multiplier;
-    const width = BigInt(bits);
-    const typeMin = signed ? -(one << (width - one)) : zero;
-    const typeMax = signed
-      ? (one << (width - one)) - one
-      : (one << width) - one;
-    const safeMin = BigInt(Number.MIN_SAFE_INTEGER);
-    const safeMax = BigInt(Number.MAX_SAFE_INTEGER);
-    if (parsed < typeMin || parsed > typeMax) {
-      return { status: "invalid" };
-    }
-    if (parsed < safeMin || parsed > safeMax) {
-      return { status: "unsupported-range" };
-    }
-    return { status: "valid", value: Number(parsed) };
-  } catch {
+  const width = BigInt(bits);
+  const typeMin = signed ? -(one << (width - one)) : zero;
+  const typeMax = signed
+    ? (one << (width - one)) - one
+    : (one << width) - one;
+  if (parsed < typeMin || parsed > typeMax) {
     return { status: "invalid" };
   }
+  if (parsed < BigInt(Number.MIN_SAFE_INTEGER) || parsed > BigInt(Number.MAX_SAFE_INTEGER)) {
+    return { status: "unsupported-range" };
+  }
+  return { status: "valid", value: Number(parsed) };
 }
 
 function isValidMouseScrollMultiplier(value: string): boolean {
@@ -235,8 +237,11 @@ function isValidMouseScrollMultiplier(value: string): boolean {
 
 function parseNumber(option: NumberOption, value: string): NumberParseResult {
   if (option.numberKind === "float") {
-    if (!FLOAT_PATTERN.test(value)) return { status: "invalid" };
-    const parsed = Number(value);
+    if (UNSUPPORTED_FLOAT_PATTERN.test(value)) return { status: "unsupported-form" };
+    // Ghostty allows an underscore between digits.
+    const text = value.replace(/(?<=\d)_(?=\d)/g, "");
+    if (!FLOAT_PATTERN.test(text)) return { status: "invalid" };
+    const parsed = Number(text);
     if (!Number.isFinite(parsed)) return { status: "invalid" };
     if (option.floatBits === 32 && !Number.isFinite(Math.fround(parsed))) {
       return { status: "invalid" };
@@ -456,6 +461,13 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
           rejectValue("invalid-number", "Enter a valid Ghostty number.");
           return;
         }
+        if (parsed.status === "unsupported-form") {
+          rejectValue(
+            "unsupported-number-form",
+            "This value is valid in Ghostty, but Spectre only reads ordinary decimal numbers here."
+          );
+          return;
+        }
         if (parsed.status === "unsupported-range") {
           rejectValue(
             "unsupported-number-range",
@@ -478,14 +490,27 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
         break;
       }
       case "enum": {
-        if (!option.options.some((entry) => entry.value === value)) {
+        const choice = parseEnumChoice(key, value);
+        if (!option.options.some((entry) => entry.value === choice)) {
           rejectValue(
             "invalid-enum",
             `Use one of: ${option.options.map((entry) => entry.value || "(empty)").join(", ")}.`
           );
           return;
         }
-        candidateConfig[key] = value;
+        const removedIn = getChoiceRemovedIn(key, choice);
+        if (removedIn) {
+          diagnostics.push({
+            code: "removed-choice",
+            severity: "warning",
+            lineNumber,
+            key,
+            rawValue,
+            message: `Ghostty ${shortGhosttyVersion(removedIn)} and later reject this value and use the default.`,
+          });
+        }
+        normalizedValue = choice;
+        candidateConfig[key] = choice;
         break;
       }
       case "color":
@@ -571,7 +596,11 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
           const validation = validateConfigValue(option, value);
           if (!validation.valid) {
             rejectValue(
-              key.startsWith("window-padding-") ? "invalid-padding" : "invalid-limit",
+              key === "selection-word-chars"
+                ? "invalid-escape"
+                : key.startsWith("window-padding-")
+                  ? "invalid-padding"
+                  : "invalid-limit",
               validation.errors.join(" ")
             );
             return;

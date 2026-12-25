@@ -207,10 +207,10 @@ export function ConfigActions({
 /** The generated file with line numbers; the sheet and the editor's preview pane both show it. */
 export function ConfigFileContent({ showActions = true }: { showActions?: boolean }) {
   const config = useConfigStore((state) => state.config);
-  const exportConfig = useConfigStore((state) => state.exportConfig);
+  // Selects the text itself, so anything that changes the file (the target version, the theme name) shows here.
+  const configString = useConfigStore((state) => state.exportConfig());
   const [clipboardStatus, setClipboardStatus] = useState<ClipboardStatus | null>(null);
 
-  const configString = exportConfig();
   const modifiedCount = Object.keys(config).length;
   const lines = configString.split("\n");
 
@@ -279,7 +279,7 @@ export function ConfigFileContent({ showActions = true }: { showActions?: boolea
 
 interface ConfigOutputProps {
   /** Open the config somewhere else (the docked pane) instead of this sheet. */
-  onOpen?: () => void;
+  onOpen?: (opener: HTMLElement) => void;
 }
 
 export function ConfigOutput({ onOpen }: ConfigOutputProps = {}) {
@@ -288,7 +288,12 @@ export function ConfigOutput({ onOpen }: ConfigOutputProps = {}) {
   const modifiedCount = Object.keys(config).length;
 
   const trigger = (
-    <Button variant="ghost" aria-label="View Config" onClick={onOpen} className="h-9 gap-2 px-3.5">
+    <Button
+      variant="ghost"
+      aria-label="View Config"
+      onClick={onOpen && ((event) => onOpen(event.currentTarget))}
+      className="h-9 gap-2 px-3.5"
+    >
       <Code className="size-4" />
       <span className="hidden sm:inline">Config</span>
       {modifiedCount > 0 && (

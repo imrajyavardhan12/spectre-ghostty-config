@@ -11,20 +11,44 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+## [0.7.3] - 2026-12-25
+
 ### Added
 
 - Import review warns when a config runs programs or changes security settings, and lists those values before you confirm, as the shared-config page already did.
+- The security notice, in the import review and on the shared-config page, also covers keybinds and command palette entries that type a command into the terminal, `enquiry-response`, `clipboard-codepoint-map` entries that could put a command into copied text, themes loaded from a file, `macos-shortcuts = allow`, and `macos-auto-secure-input = false`. Each entry says what it does. `clipboard-write = allow` is no longer listed, because it is Ghostty's default.
+- The security notice, the shared-config listing and the import review write out invisible characters that change text direction, so a value can't read as something else. A long value says how many characters are not shown.
 - `title-report = true` is listed as a security setting in the import review and on the shared-config page, because it lets a program read the window title back as input. Ghostty turns it off by default.
+- `confirm-close-surface = always`, the two other non-native `fullscreen` modes, and `macos-icon = custom` can be chosen in the editor. Imports used to reject them.
 
 ### Changed
 
 - A setting you choose stays in your config until you reset it, even when it matches Ghostty's default. Defaults change between Ghostty releases and differ between macOS and Linux, so an explicit choice is now always exported and shared. The editor counts these settings as "configured" instead of "modified".
 
+### Security
+
+- Next.js is updated to 16.4.6, and `sharp` and `postcss` with it, for the vulnerabilities published for the earlier versions.
+
 ### Fixed
 
+- A dialog or side sheet reopened right after closing it no longer comes back under its own dark overlay, where a click closed it instead of reaching it.
+- Dialogs, side sheets, menus and tooltips open and close without moving when your system asks for reduced motion. Loading spinners and page scrolling respect it too.
+- Closing the search palette or the editor's preview sheet puts keyboard focus back where it was. Choosing an option in the palette moves focus to that option. Docking or collapsing the preview pane keeps focus with it.
+- The search shortcut does nothing while another dialog is open, instead of opening the palette on top of it.
+- `background-opacity` fades only the background in the preview. It used to fade the text too, which Ghostty keeps at full strength.
+- With no colors set, the preview shows Ghostty's own default colors. It used to show Tokyo Night's.
+- The preview no longer restarts when you change a setting it doesn't show, such as a keybind.
+- The preview draws black text as black instead of light gray, and understands `cell-foreground` and `cell-background` for the cursor and selection.
+- The editor's config pane updates when you change the target Ghostty version, instead of showing the old version's warnings until the next edit.
+- Undo and redo restore the name of the applied theme along with its colors, so the `# Theme:` line in the exported file and in a share link matches them.
+- A value in double quotes that also holds a Unicode line separator keeps its quotes on export.
 - Settings no longer vanish from an import, export or share link because Spectre had the wrong Ghostty default. `clipboard-write = ask` was dropped, which left Ghostty allowing every clipboard write. Also affected: `title-report = true`, `custom-shader-animation = false`, `window-position-x` and `window-position-y` at 0, `macos-option-as-alt = false`, `auto-update = off`, `auto-update-channel = stable`, `alpha-blending = native`, and the Linux cgroup limits at 0. A setting dropped by an earlier version can't be recovered: import your config again, or set it again.
 - Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
 - Clearing a number field no longer sets it to 0.
+- Imports accept more of what Ghostty accepts: older spellings such as `window-decoration = false`, `gtk-single-instance = desktop` and `macos-dock-drop-behavior = window`, `1` and `0` for `cursor-style-blink`, and numbers written like `1_000`.
+- The editor refuses more values that Ghostty rejects: fractions and out-of-range numbers in whole-number options, and a stray backslash in `selection-word-chars`. Settings and share links from an earlier version are corrected when they load; a number the option can't hold, such as -1 for a byte limit, goes back to Ghostty's default, which Ghostty was already using.
+- `gtk-tabs-location` offers Left and Right only for a Ghostty target before 1.2, which removed them. Imports and exports that still use them say so.
+- A value that starts or ends with a tab, or is wrapped in double quotes, is quoted on export so Ghostty reads it unchanged.
 - `window-save-state = default` is exported as written instead of as an empty line, and the default shown for `selection-word-chars` is one Ghostty accepts.
 - `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept.
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.

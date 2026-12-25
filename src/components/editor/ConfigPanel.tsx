@@ -157,9 +157,11 @@ function OptionCard({ group, highlightedOption }: { group: OptionGroup; highligh
         <div
           id={`option-${option.id}`}
           key={option.id}
+          // Search moves focus here, so the next Tab reaches the option's controls.
+          tabIndex={-1}
           className={cn(
             // Search jumps land just below the sticky group bar.
-            "scroll-mt-20 transition-colors duration-200 first:rounded-t-lg last:rounded-b-lg",
+            "scroll-mt-20 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring transition-colors duration-200 first:rounded-t-lg last:rounded-b-lg",
             highlightedOption === option.id && "bg-accent ring-2 ring-inset ring-ring"
           )}
         >

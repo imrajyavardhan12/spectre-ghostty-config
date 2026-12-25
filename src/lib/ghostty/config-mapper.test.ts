@@ -1,8 +1,11 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   getPreviewSignature,
   mapConfigToTerminalOptions,
   mapConfigToTheme,
+  PREVIEW_BACKDROP,
+  resolvePreviewColors,
 } from '@/lib/ghostty/config-mapper';
 
 describe('config mapper', () => {
@@ -99,6 +102,56 @@ describe('config mapper', () => {
     });
   });
 
+  describe('resolvePreviewColors', () => {
+    it('uses the window colors for an unset cursor and selection', () => {
+      expect(resolvePreviewColors({ background: '#111111', foreground: '#eeeeee', 'selection-background': '#333333' })).toMatchObject({
+        cursor: '#eeeeee',
+        cursorAccent: '#111111',
+        selectionBackground: '#333333',
+        selectionForeground: '#111111',
+      });
+    });
+
+    it('follows the window for cursor and selection colors that follow the cell', () => {
+      expect(resolvePreviewColors({
+        background: '#111111',
+        foreground: '#eeeeee',
+        'background-opacity': 0.5,
+        'cursor-color': 'cell-background',
+        'cursor-text': 'cell-foreground',
+        'selection-background': 'cell-foreground',
+        'selection-foreground': 'cell-background',
+      })).toMatchObject({
+        cursor: '#111111',
+        cursorAccent: '#eeeeee',
+        selectionBackground: '#eeeeee',
+        selectionForeground: '#111111',
+      });
+    });
+
+    it('never passes the engine pure black, which it takes for unset', () => {
+      const colors = resolvePreviewColors({ background: '#000000', foreground: 'black', palette: ['0=#000000'] });
+      expect(colors).toMatchObject({ background: '#010101', foreground: '#010101', black: '#010101' });
+      expect(Object.values(colors)).not.toContain('#000000');
+    });
+
+    it('mixes background-opacity into the background alone, clamped like Ghostty', () => {
+      const colors = (opacity: unknown) => resolvePreviewColors({ background: '#ffffff', 'background-opacity': opacity });
+      expect(colors(1).background).toBe('#ffffff');
+      expect(colors(2).background).toBe('#ffffff');
+      expect(colors(0).background).toBe(PREVIEW_BACKDROP);
+      expect(colors(-1).background).toBe(PREVIEW_BACKDROP);
+      expect(colors(0.5).background).toBe('#8a8b8a');
+      expect({ ...colors(0.5), background: '' }).toEqual({ ...colors(1), background: '' });
+    });
+
+    it('knows the color of the page behind the preview', () => {
+      const css = readFileSync('src/app/globals.css', 'utf8');
+      const dark = css.slice(css.indexOf('color-scheme: dark'));
+      expect(/--background:\s*(#[0-9a-f]{6})/.exec(dark)?.[1]).toBe(PREVIEW_BACKDROP);
+    });
+  });
+
   describe('getPreviewSignature', () => {
     it('stays identical when only non-previewed options change', () => {
       const base = getPreviewSignature({ 'font-size': 14 }, null);
@@ -107,7 +160,6 @@ describe('config mapper', () => {
           'font-size': 14,
           'font-style': 'Bold',
           'scrollback-limit-bytes': 100_000_000,
-          'background-opacity': 0.85,
           keybind: ['ctrl+a=new_tab'],
           palette: ['16=#ff0000'],
         },
@@ -125,6 +177,11 @@ describe('config mapper', () => {
       expect(getPreviewSignature({ 'cursor-style': 'bar' })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-style-blink': true })).not.toBe(base);
       expect(getPreviewSignature({ background: '#111111' })).not.toBe(base);
+      expect(getPreviewSignature({ 'background-opacity': 0.5 })).not.toBe(base);
+      // Both are see-through, but inverse text still shows the background color.
+      expect(getPreviewSignature({ 'background-opacity': 0, background: '#111111' })).not.toBe(
+        getPreviewSignature({ 'background-opacity': 0 })
+      );
       expect(getPreviewSignature({ foreground: '#eeeeee' })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-color': '#ff0000' })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-text': '#000000' })).not.toBe(base);

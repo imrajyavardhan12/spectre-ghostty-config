@@ -15,6 +15,7 @@ import { ConfigOption, Platform } from "@/lib/schema/types";
 import { useConfigStore } from "@/lib/store/config-store";
 import { isOptionSupportedIn } from "@/lib/ghostty-versions";
 import { searchOptions } from "@/lib/utils/option-search";
+import { restoreFocus } from "@/lib/utils/restore-focus";
 import { runEditorAction, type EditorAction } from "@/lib/editor-actions";
 
 const PLATFORM_LABEL: Record<Platform, string> = {
@@ -33,6 +34,8 @@ const ACTIONS: Array<{ id: EditorAction; label: string; icon: typeof Download }>
 const GROUP_CLASS =
   "p-0 [&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:tracking-[.06em] [&_[cmdk-group-heading]]:text-subtle-foreground [&_[cmdk-group-heading]]:uppercase";
 
+const DIALOGS = "[data-slot=dialog-content], [data-slot=sheet-content]";
+
 interface CommandSearchProps {
   onSelectOption: (option: ConfigOption) => void;
 }
@@ -41,6 +44,9 @@ export function CommandSearch({ onSelectOption }: CommandSearchProps) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const inputRef = useRef<HTMLInputElement>(null);
+  // Where focus goes on close: back to what had it, or to the row of the option that was chosen.
+  const openerRef = useRef<HTMLElement | null>(null);
+  const chosenOptionRef = useRef<string | null>(null);
   const ranActionRef = useRef(false);
   const targetVersion = useConfigStore((state) => state.targetVersion);
   const hideUnsupported = useConfigStore((state) => state.hideUnsupported);
@@ -49,6 +55,13 @@ export function CommandSearch({ onSelectOption }: CommandSearchProps) {
     const down = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
+        const palette = inputRef.current?.closest(DIALOGS);
+        // On top of another dialog, the options and actions here would lead behind it.
+        if ([...document.querySelectorAll(`:is(${DIALOGS})[data-state=open]`)].some((dialog) => dialog !== palette)) return;
+        ranActionRef.current = false;
+        chosenOptionRef.current = null;
+        const focused = document.activeElement;
+        if (focused instanceof HTMLElement && !palette?.contains(focused)) openerRef.current = focused;
         // Opening or closing, the next search starts empty.
         setQuery("");
         setOpen((open) => !open);
@@ -71,14 +84,15 @@ export function CommandSearch({ onSelectOption }: CommandSearchProps) {
     changeOpen(false);
     if (action === "presets") {
       // After the palette has closed, so the dialog doesn't fight it for focus.
-      setTimeout(() => runEditorAction(action), 0);
+      setTimeout(() => runEditorAction(action, openerRef.current), 0);
     } else {
       // Import opens the file picker, which browsers allow only from inside the click.
-      runEditorAction(action);
+      runEditorAction(action, openerRef.current);
     }
   }, [changeOpen]);
 
   const handleSelectOption = useCallback((option: ConfigOption) => {
+    chosenOptionRef.current = option.id;
     changeOpen(false);
     onSelectOption(option);
   }, [changeOpen, onSelectOption]);
@@ -117,12 +131,13 @@ export function CommandSearch({ onSelectOption }: CommandSearchProps) {
     <Dialog open={open} onOpenChange={changeOpen}>
       <DialogContent
         showCloseButton={false}
-        onOpenAutoFocus={() => {
-          ranActionRef.current = false;
-        }}
         onCloseAutoFocus={(event) => {
-          // The action took focus elsewhere (a dialog, the file picker, another page).
-          if (ranActionRef.current) event.preventDefault();
+          event.preventDefault();
+          // The action took focus elsewhere (a dialog or another page).
+          if (ranActionRef.current) return;
+          const row = chosenOptionRef.current && document.getElementById(`option-${chosenOptionRef.current}`);
+          // The page is already scrolling to the row.
+          restoreFocus(row || openerRef.current, "search");
         }}
         className="gap-0 overflow-hidden bg-popover p-0 sm:max-w-[620px] md:top-[88px] md:translate-y-0 max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
       >

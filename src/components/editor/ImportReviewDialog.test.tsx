@@ -365,14 +365,14 @@ clipboard-read = allow
     );
 
     const warning = screen.getByRole('region', {
-      name: 'This config runs programs or changes security settings',
+      name: 'This config can run programs or change security settings',
     });
     expect(warning).toHaveTextContent('command = /bin/zsh -l');
     expect(warning).toHaveTextContent('clipboard-read = allow');
     expect(warning).not.toHaveTextContent('font-size');
     // Focus starts on Cancel, past the notice, so the dialog announces it on open.
     expect(screen.getByRole('dialog', { name: 'Review import' })).toHaveAccessibleDescription(
-      /confirm\. This config runs programs or changes security settings .*will be replaced/
+      /confirm\. This config can run programs or change security settings .*will be replaced/
     );
   });
 
@@ -413,9 +413,9 @@ clipboard-read = allow
     );
 
     const warning = screen.getByRole('region', {
-      name: 'This config runs programs or changes security settings',
+      name: 'This config can run programs or change security settings',
     });
-    expect(warning).toHaveTextContent(`command = ${longValue.slice(0, 160)}…`);
+    expect(warning).toHaveTextContent(`command = ${longValue.slice(0, 160)}… (53 more characters)`);
     expect(warning).not.toHaveTextContent(longValue);
 
     const resetAnalysis = analyzeGhosttyConfig('command = /bin/zsh\ncommand =\nfont-size = 16');
@@ -439,6 +439,45 @@ clipboard-read = allow
     expect(
       screen.getByRole('dialog', { name: 'Review import' })
     ).not.toHaveAccessibleDescription(/security settings/);
+  });
+
+  it('writes out characters that would reorder a value on screen', () => {
+    render(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={64}
+        currentSettingCount={0}
+        analysis={analyzeGhosttyConfig('command = /bin/a\u202eb\nfont-size = 1\u202e6')}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Review import' });
+    expect(screen.getByRole('region', { name: /can run programs/ })).toHaveTextContent('command = /bin/a\\u{202e}b');
+    expectImportedInstruction('command', 'command = /bin/a\\u{202e}b');
+    expect(dialog).toHaveTextContent('1\\u{202e}6');
+    expect(dialog.textContent).not.toContain('\u202e');
+  });
+
+  it('keeps values with right-to-left letters in the order of the file', () => {
+    render(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={64}
+        currentSettingCount={0}
+        analysis={analyzeGhosttyConfig('command = א; ls\nfont-size = א1')}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    // The notice and the instruction list.
+    const values = screen.getAllByText('א; ls');
+    expect(values).toHaveLength(2);
+    for (const value of [...values, screen.getByText('א1')]) expect(value.closest('bdi')).toHaveAttribute('dir', 'ltr');
   });
 
   it('disables replacement when no meaningful instruction exists', () => {

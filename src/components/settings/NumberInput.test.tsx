@@ -104,6 +104,38 @@ describe('NumberInput', () => {
     expect(useConfigStore.getState().config).toEqual({ 'window-position-x': -1 });
   });
 
+  it('keeps a number Ghostty would reject out of the config and says why', () => {
+    render(<NumberInput option={getOptionById('window-width') as NumberOption} />);
+    const input = screen.getByRole('spinbutton') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '100' } });
+    fireEvent.change(input, { target: { value: '100.5' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('100.5');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByText('Use a whole number from 0 to 4294967295.')).toBeTruthy();
+    expect(useConfigStore.getState().config).toEqual({ 'window-width': 100 });
+
+    // Stepping goes on from the stored number, and typing a valid one clears the error.
+    fireEvent.click(screen.getByRole('button', { name: /^Increase/ }));
+    expect(input.value).toBe('101');
+    fireEvent.change(input, { target: { value: '-1' } });
+    fireEvent.change(input, { target: { value: '80' } });
+    expect(input.getAttribute('aria-invalid')).toBe('false');
+    expect(useConfigStore.getState().config).toEqual({ 'window-width': 80 });
+  });
+
+  it('steps no further than the number type Ghostty stores', () => {
+    render(<NumberInput option={getOptionById('window-position-x') as NumberOption} />);
+    const input = screen.getByRole('spinbutton');
+
+    for (const [value, button] of [[32767, /^Increase/], [-32768, /^Decrease/]] as const) {
+      fireEvent.change(input, { target: { value: String(value) } });
+      fireEvent.click(screen.getByRole('button', { name: button }));
+      expect(useConfigStore.getState().config).toEqual({ 'window-position-x': value });
+    }
+  });
+
   it('keeps the precision of a typed value when stepping', () => {
     render(<NumberInput option={option} showSlider={false} />);
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useMemo, useCallback, useRef } from "react";
 import { CloudOff, Loader2, Moon, RefreshCw, Search, SearchX, Sparkles, Sun, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ThemeCard, ThemeCardSkeleton } from "./ThemeCard";
@@ -198,7 +198,10 @@ export function ThemeBrowser({ onApplied }: ThemeBrowserProps = {}) {
         });
     }
   }, [releaseThemeLoadSlot, updateLoadingMore]);
-  drainThemeQueueRef.current = drainThemeQueue;
+  // Before the effects below, which start loading themes through the ref.
+  useLayoutEffect(() => {
+    drainThemeQueueRef.current = drainThemeQueue;
+  }, [drainThemeQueue]);
 
   // Schedule per-theme work so overlapping UI requests share one fetch. Newer
   // searches receive a higher priority and can move already-queued names ahead

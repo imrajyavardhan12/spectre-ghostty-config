@@ -3,6 +3,7 @@
 import { useRef, useState } from "react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { ThemeBrowser } from "@/components/themes";
+import { restoreFocus } from "@/lib/utils/restore-focus";
 import { ThemeAppliedBar } from "@/components/themes/ThemeAppliedBar";
 import { PreviewSheet } from "@/components/editor/PreviewSheet";
 import type { PreviewPaneTab } from "@/components/editor/PreviewPane";
@@ -60,7 +61,7 @@ export default function ThemesPage() {
         onTabChange={setPaneTab}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          openerRef.current?.focus();
+          restoreFocus(openerRef.current, "applied-theme");
         }}
       />
     </div>

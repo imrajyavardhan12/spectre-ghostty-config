@@ -366,7 +366,7 @@ const colorOptions: ConfigOption[] = [
   {
     id: "selection-word-chars",
     name: "Selection Word Characters",
-    description: "Characters that mark word boundaries during double-click text selection. Each character in this string becomes a word boundary.",
+    description: "Characters that mark word boundaries during double-click text selection. Each character in this string becomes a word boundary. A backslash starts an escape such as \\t or \\u{2502}; write \\\\ for the character itself.",
     type: "string",
     default: " \t'\"│`|:;,()[]{}<>$",
     category: "colors",
@@ -462,10 +462,12 @@ const windowOptions: ConfigOption[] = [
     default: "auto",
     category: "window",
     options: [
-      { value: "auto", label: "Auto" },
-      { value: "none", label: "None" },
-      { value: "client", label: "Client" },
-      { value: "server", label: "Server" },
+      { value: "auto", label: "Auto", sinceVersion: "1.1.0" },
+      { value: "none", label: "None", sinceVersion: "1.1.0" },
+      { value: "client", label: "Client", sinceVersion: "1.1.0" },
+      { value: "server", label: "Server", sinceVersion: "1.1.0" },
+      { value: "true", label: "True", deprecatedIn: "1.1.0" },
+      { value: "false", label: "False", deprecatedIn: "1.1.0" },
     ],
   },
   {
@@ -1361,14 +1363,16 @@ const applicationOptions: ConfigOption[] = [
   {
     id: "fullscreen",
     name: "Start Fullscreen",
-    description: "Start new windows in fullscreen. 'non-native' is macOS only and hides the menu bar.",
+    description: "Start new windows in fullscreen. The non-native modes are macOS only, skip the animation and don't support tabs; elsewhere they act like native fullscreen.",
     type: "enum",
     default: "false",
     category: "application",
     options: [
       { value: "false", label: "Disabled" },
       { value: "true", label: "Native Fullscreen" },
-      { value: "non-native", label: "Non-Native (macOS)" },
+      { value: "non-native", label: "Non-Native (macOS)", sinceVersion: "1.3.0" },
+      { value: "non-native-visible-menu", label: "Non-Native, Visible Menu (macOS)", sinceVersion: "1.3.0" },
+      { value: "non-native-padded-notch", label: "Non-Native, Padded Notch (macOS)", sinceVersion: "1.3.0" },
     ],
   },
   {
@@ -1410,10 +1414,15 @@ const applicationOptions: ConfigOption[] = [
   {
     id: "confirm-close-surface",
     name: "Confirm Close",
-    description: "Ask for confirmation when closing a terminal.",
-    type: "boolean",
-    default: true,
+    description: "Ask for confirmation when closing a terminal. 'Always' asks even when shell integration says nothing is running.",
+    type: "enum",
+    default: "true",
     category: "application",
+    options: [
+      { value: "false", label: "Off" },
+      { value: "true", label: "On" },
+      { value: "always", label: "Always", sinceVersion: "1.0.1" },
+    ],
   },
   {
     id: "quit-after-last-window-closed",
@@ -1698,7 +1707,8 @@ const macosOptions: ConfigOption[] = [
     platform: ["macos"],
     options: [
       { value: "new-tab", label: "New Tab" },
-      { value: "new-window", label: "New Window" },
+      { value: "new-window", label: "New Window", sinceVersion: "1.3.0" },
+      { value: "window", label: "Window", deprecatedIn: "1.3.0" },
     ],
     sinceVersion: "1.2.0",
   },
@@ -1774,6 +1784,7 @@ const macosOptions: ConfigOption[] = [
       { value: "paper", label: "Paper" },
       { value: "retro", label: "Retro" },
       { value: "xray", label: "X-Ray" },
+      { value: "custom", label: "Custom File", sinceVersion: "1.2.0" },
       { value: "custom-style", label: "Custom Style" },
     ],
   },
@@ -1904,9 +1915,10 @@ const linuxOptions: ConfigOption[] = [
     category: "linux",
     platform: ["linux"],
     options: [
-      { value: "detect", label: "Detect" },
+      { value: "detect", label: "Detect", sinceVersion: "1.2.0" },
       { value: "true", label: "True" },
       { value: "false", label: "False" },
+      { value: "desktop", label: "Desktop", deprecatedIn: "1.2.0" },
     ],
   },
   {
@@ -1920,8 +1932,8 @@ const linuxOptions: ConfigOption[] = [
     options: [
       { value: "top", label: "Top" },
       { value: "bottom", label: "Bottom" },
-      { value: "left", label: "Left" },
-      { value: "right", label: "Right" },
+      { value: "left", label: "Left", removedIn: "1.2.0" },
+      { value: "right", label: "Right", removedIn: "1.2.0" },
       { value: "hidden", label: "Hidden" },
     ],
   },

@@ -1,6 +1,8 @@
 import type { ConfigValues } from "@/lib/schema/types";
 import { getConfigOption, isPathOption } from "@/lib/utils/config-options";
 import {
+  compareGhosttyVersions,
+  getChoiceRemovedIn,
   getOptionKeyForTarget,
   isChoiceSupportedIn,
   isColorValueSupportedIn,
@@ -48,7 +50,8 @@ function formatValue(key: string, value: unknown): string {
       return `"${value}"`;
     }
 
-    if (value.includes(" ")) {
+    // Ghostty trims spaces and tabs around a value, then removes one pair of outer quotes.
+    if (/ |^\t|\t$|^"[\s\S]*"$/.test(value)) {
       return `"${value}"`;
     }
   }
@@ -103,6 +106,14 @@ export function exportGhosttyConfig(
       .flatMap(([key, value]) => newerValueLines(key, value, effectiveTarget))
       .sort()
     : [];
+  // Enum values Ghostty dropped by the target release, such as gtk-tabs-location = left.
+  const removedValues = Object.entries(config)
+    .filter(([key, value]) => {
+      const removedIn = getChoiceRemovedIn(key, value);
+      return removedIn && compareGhosttyVersions(effectiveTarget ?? GHOSTTY_COMPATIBILITY_VERSION, removedIn) >= 0;
+    })
+    .map(([key, value]) => `${key} = ${value}`)
+    .sort();
   // Values with line breaks would inject extra config lines, so they are
   // omitted and counted instead of written. Share links reject them upstream;
   // this guards every other path into the store.
@@ -130,6 +141,12 @@ export function exportGhosttyConfig(
   if (newerValues.length > 0 && effectiveTarget) {
     lines.push(
       `# Warning: ${newerValues.length} ${newerValues.length === 1 ? "value requires" : "values require"} Ghostty newer than ${effectiveTarget}: ${newerValues.join(", ")}.`
+    );
+  }
+
+  if (removedValues.length > 0) {
+    lines.push(
+      `# Warning: ${removedValues.length} ${removedValues.length === 1 ? "value is" : "values are"} no longer accepted by Ghostty ${effectiveTarget ?? GHOSTTY_COMPATIBILITY_VERSION}: ${removedValues.join(", ")}.`
     );
   }
 

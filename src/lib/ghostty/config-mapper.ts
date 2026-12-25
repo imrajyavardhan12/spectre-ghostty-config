@@ -128,7 +128,7 @@ export function mapConfigToTerminalOptions(config: ConfigValues): ITerminalOptio
     cursorBlink,
     scrollback: 1000,
     disableStdin: true,
-    theme: mapConfigToTheme(config),
+    theme: resolvePreviewColors(config),
   };
 }
 
@@ -163,36 +163,86 @@ export function mapConfigToTheme(config: ConfigValues): ITheme {
   return theme;
 }
 
-export function getDefaultTheme(): ITheme {
+/** Ghostty's own colors (`background` and `foreground` in Config.zig, `Name.default` in color.zig). */
+const GHOSTTY_DEFAULT_COLORS = {
+  background: "#282c34",
+  foreground: "#ffffff",
+  black: "#1d1f21",
+  red: "#cc6666",
+  green: "#b5bd68",
+  yellow: "#f0c674",
+  blue: "#81a2be",
+  magenta: "#b294bb",
+  cyan: "#8abeb7",
+  white: "#c5c8c6",
+  brightBlack: "#666666",
+  brightRed: "#d54e53",
+  brightGreen: "#b9ca4a",
+  brightYellow: "#e7c547",
+  brightBlue: "#7aa6da",
+  brightMagenta: "#c397d8",
+  brightCyan: "#70c0b1",
+  brightWhite: "#eaeaea",
+} satisfies ITheme;
+
+/** What shows through a see-through window: the page behind the preview, `--background` in globals.css. */
+export const PREVIEW_BACKDROP = "#141615";
+
+/** `color` at `opacity` over the backdrop. A color this can't read comes back unchanged. */
+function blendOverBackdrop(color: string, opacity: unknown): string {
+  if (typeof opacity !== "number" || !(opacity < 1) || !/^#[0-9a-f]{6}$/i.test(color)) return color;
+  const alpha = Math.max(opacity, 0);
+  const channel = (hex: string, index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
+  const mixed = [0, 1, 2].map((index) =>
+    Math.round(channel(color, index) * alpha + channel(PREVIEW_BACKDROP, index) * (1 - alpha))
+  );
+  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
+/** The web engine takes black for "not set" and draws its own color instead, so black is one step lighter here. */
+function avoidUnsetBlack(color: string): string {
+  return color === "#000000" ? "#010101" : color;
+}
+
+/** The window's own colors, before `background-opacity`. */
+export function resolveWindowColors(config: ConfigValues) {
+  const { background, foreground } = mapConfigToTheme(config);
   return {
-    background: "#1a1b26",
-    foreground: "#c0caf5",
-    cursor: "#c0caf5",
-    selectionBackground: "#364a82",
-    black: "#15161e",
-    red: "#f7768e",
-    green: "#9ece6a",
-    yellow: "#e0af68",
-    blue: "#7aa2f7",
-    magenta: "#bb9af7",
-    cyan: "#7dcfff",
-    white: "#a9b1d6",
-    brightBlack: "#414868",
-    brightRed: "#f7768e",
-    brightGreen: "#9ece6a",
-    brightYellow: "#e0af68",
-    brightBlue: "#7aa2f7",
-    brightMagenta: "#bb9af7",
-    brightCyan: "#7dcfff",
-    brightWhite: "#c0caf5",
+    background: avoidUnsetBlack(background ?? GHOSTTY_DEFAULT_COLORS.background),
+    foreground: avoidUnsetBlack(foreground ?? GHOSTTY_DEFAULT_COLORS.foreground),
   };
 }
 
 /**
- * Deterministic signature of everything that affects the mounted `Terminal`
- * instance. Changes outside this set (keybinds, scrollback, font-style,
- * wrapper-only `background-opacity`, palette indices >= 16) keep the same
- * signature so the preview avoids tearing down and recreating WASM state.
+ * Every color the preview draws with: the config's, then Ghostty's defaults. The web engine only paints solid
+ * backgrounds, so `background-opacity` is mixed into the background color, which leaves the text at full strength.
+ */
+export function resolvePreviewColors(config: ConfigValues) {
+  const { background, foreground } = resolveWindowColors(config);
+  const colors = {
+    ...GHOSTTY_DEFAULT_COLORS,
+    // Unset, the cursor and the selection are the window's colors the other way around.
+    cursor: foreground,
+    cursorAccent: background,
+    selectionBackground: foreground,
+    selectionForeground: background,
+    ...mapConfigToTheme(config),
+    foreground,
+    background: blendOverBackdrop(background, config["background-opacity"]),
+  };
+
+  // Cursor and selection colors can follow the cell under them. Most cells have the window's colors.
+  const cellColors: Record<string, string> = { "cell-foreground": foreground, "cell-background": background };
+  for (const [name, color] of Object.entries(colors)) {
+    colors[name as keyof typeof colors] = avoidUnsetBlack(cellColors[color] ?? color);
+  }
+  return colors;
+}
+
+/**
+ * Deterministic signature of everything that affects the mounted `Terminal` instance. Changes outside this
+ * set (keybinds, scrollback, font-style, palette indices >= 16) keep the same signature, so the preview
+ * avoids tearing down and recreating WASM state.
  */
 export function getPreviewSignature(
   config: ConfigValues,
@@ -205,8 +255,9 @@ export function getPreviewSignature(
     fontFamily: options.fontFamily,
     cursorStyle: options.cursorStyle,
     cursorBlink: options.cursorBlink,
-    // Spreading onto getDefaultTheme() locks key order for all 20 base/ANSI fields.
-    theme: { ...getDefaultTheme(), ...options.theme },
+    theme: options.theme,
+    // The sample text shows these too, and different ones can blend to the same background.
+    window: resolveWindowColors(config),
     appliedTheme,
   });
 }

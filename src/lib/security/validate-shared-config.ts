@@ -18,6 +18,7 @@ import type { ConfigOption } from "@/lib/schema/types";
 import { allOptions } from "@/data/ghostty-options";
 import { validateConfigValue } from "@/lib/utils/config-validation";
 import { resolveRenamedKey } from "@/lib/utils/config-options";
+import { repairSavedValue } from "@/lib/utils/saved-values";
 import { containsUnsafeValueCharacters } from "@/lib/security/config-value-safety";
 
 /** Hard caps applied during validation. Generous enough for any realistic
@@ -49,13 +50,14 @@ function validateValueForOption(
   switch (option.type) {
     case "string": {
       if (option.repeatable) return validateRepeatableStringValue(rawValue);
-      const cleaned = validateStringValue(rawValue);
-      // Strings with a grammar of their own (Ghostty's Limit) follow the editor's rules.
+      const text = validateStringValue(rawValue);
+      const cleaned = text === null ? null : repairSavedValue(option, text);
+      // Strings with a grammar of their own (Ghostty's Limit, word characters) follow the editor's rules.
       return cleaned !== null && !validateConfigValue(option, cleaned).valid ? null : cleaned;
     }
 
     case "number":
-      return validateValueUsingEditorRules(option, rawValue);
+      return validateValueUsingEditorRules(option, repairSavedValue(option, rawValue));
 
     case "boolean":
       if (typeof rawValue === "boolean") return rawValue;

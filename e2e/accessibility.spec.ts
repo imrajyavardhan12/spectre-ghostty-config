@@ -259,6 +259,13 @@ test("an applied theme shows the next steps, and its preview returns focus to th
   await expect(sheet).toBeHidden();
   await expect(viewConfig).toBeFocused();
 
+  // Phones hide the button that opened the sheet, so the bar's link gets the focus.
+  await viewConfig.click();
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Escape");
+  await expect(bar.getByRole("link", { name: /Open editor/ })).toBeFocused();
+
   await bar.getByRole("link", { name: /Open editor/ }).click();
   await expect(page).toHaveURL(/\/editor/);
 });
@@ -355,7 +362,7 @@ test("the import review with sensitive settings has no automatically detectable 
 
   await expect(
     page.getByRole("heading", {
-      name: "This config runs programs or changes security settings",
+      name: "This config can run programs or change security settings",
     })
   ).toBeVisible();
   expect(await findAccessibilityViolations(page)).toEqual([]);
@@ -547,7 +554,7 @@ test("a share page with a security warning has no automatically detectable WCAG 
   const encoded = encodeConfig({ command: "/bin/zsh -l", "clipboard-paste-protection": false });
   await page.goto(`/share/custom-config?c=${encoded}`);
   await expect(
-    page.getByRole("heading", { name: "This config runs programs or changes security settings" })
+    page.getByRole("heading", { name: "This config can run programs or change security settings" })
   ).toBeVisible();
 
   expect(await findAccessibilityViolations(page)).toEqual([]);
@@ -570,7 +577,7 @@ test("a share page with every notice and flagged line fits a phone and meets WCA
   });
   await page.goto(`/share/custom-config?c=${encoded}`);
 
-  await expect(page.getByText("Runs a program")).toBeVisible();
+  await expect(page.getByText("Runs a program", { exact: true })).toBeVisible();
   await expect(page.getByText(/^Needs 1\./)).toBeVisible();
   await expect(page.getByRole("note")).toHaveCount(2);
   expect(

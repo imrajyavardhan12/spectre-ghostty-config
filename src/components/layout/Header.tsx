@@ -43,6 +43,7 @@ import { ImportReviewDialog } from "@/components/editor/ImportReviewDialog";
 import { PresetsDialog } from "@/components/editor/PresetsDialog";
 import { configValuesEqual } from "@/lib/utils/config-normalization";
 import { registerEditorActions } from "@/lib/editor-actions";
+import { restoreFocus } from "@/lib/utils/restore-focus";
 import { ResetDialog } from "@/components/editor/ResetDialog";
 import { allOptions } from "@/data/ghostty-options";
 import { TABLET_QUERY, useMediaQuery, WIDE_QUERY } from "@/lib/hooks/use-media-query";
@@ -58,7 +59,9 @@ const GITHUB_URL = "https://github.com/imrajyavardhan12/spectre-ghostty-config";
 const GHOSTTY_DOCS_URL = "https://ghostty.org/docs/config";
 
 /** CommandSearch listens for ⌘K on the document. */
-function openCommandSearch() {
+function openCommandSearch(event: React.MouseEvent<HTMLButtonElement>) {
+  // Safari doesn't focus a button on click, and the palette gives focus back to whatever had it.
+  event.currentTarget.focus();
   document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true, bubbles: true }));
 }
 
@@ -94,14 +97,15 @@ export function Header() {
   const [importStatusMessage, setImportStatusMessage] = useState("");
   const [importErrorMessage, setImportErrorMessage] = useState("");
   const [pendingImport, setPendingImport] = useState<PendingImportFile | null>(null);
-  const importButtonRef = useRef<HTMLButtonElement>(null);
+  // Set when import starts from the search palette; otherwise the Import button gets focus back.
+  const importOpenerRef = useRef<HTMLElement | null>(null);
   const moreButtonRef = useRef<HTMLButtonElement>(null);
   const router = useRouter();
   const [resetOpen, setResetOpen] = useState(false);
   // Taken when the dialog opens, so it still lists them while it fades out after a reset.
   const [resetEntries, setResetEntries] = useState<ResetEntry[]>([]);
   const [presetsOpen, setPresetsOpen] = useState(false);
-  const presetsReturnRef = useRef<HTMLButtonElement | null>(null);
+  const presetsReturnRef = useRef<HTMLElement | null>(null);
   // Actions that don't fit the header at this width move into the overflow menu.
   const isWide = useMediaQuery(WIDE_QUERY);
   const isTablet = useMediaQuery(TABLET_QUERY);
@@ -202,7 +206,8 @@ export function Header() {
     exportFeedbackTimerRef.current = setTimeout(() => setExportState("idle"), 2000);
   };
 
-  const handleImport = () => {
+  const handleImport = (opener: HTMLElement | null) => {
+    importOpenerRef.current = opener;
     const input = document.createElement("input");
     input.type = "file";
     input.onchange = (event) => {
@@ -213,12 +218,8 @@ export function Header() {
   };
 
   const restoreImportFocus = () => {
-    // Import lives in the overflow menu below the wide breakpoint.
-    setTimeout(() => {
-      const importButton = importButtonRef.current;
-      // offsetParent is null while the button is display:none.
-      (importButton?.offsetParent ? importButton : moreButtonRef.current)?.focus();
-    }, 0);
+    // Below the wide breakpoint Import is in the overflow menu, so its button is marked as a fallback too.
+    setTimeout(() => restoreFocus(importOpenerRef.current, "import"), 0);
   };
 
   const openReset = () => {
@@ -234,7 +235,7 @@ export function Header() {
     if (changed) useToastStore.getState().show(`Reset ${count} ${count === 1 ? "setting" : "settings"}`);
   };
 
-  const openPresets = (returnFocusTo: HTMLButtonElement | null) => {
+  const openPresets = (returnFocusTo: HTMLElement | null) => {
     presetsReturnRef.current = returnFocusTo;
     setPresetsOpen(true);
   };
@@ -243,9 +244,9 @@ export function Header() {
   useEffect(
     () =>
       registerEditorActions({
-        export: handleExport,
+        export: () => handleExport(),
         import: handleImport,
-        presets: () => openPresets(null),
+        presets: openPresets,
         themes: () => router.push("/themes"),
       })
   );
@@ -315,6 +316,7 @@ export function Header() {
 
           <button
             type="button"
+            data-focus-fallback="search"
             onClick={openCommandSearch}
             className="hidden h-8 w-full max-w-72 min-w-0 items-center gap-2 rounded-md border border-input bg-field px-2.5 text-[13px] text-subtle-foreground transition-colors hover:border-border-strong hover:text-muted-foreground md:flex xl:ml-6 xl:max-w-sm"
           >
@@ -328,7 +330,7 @@ export function Header() {
 
           <div className="ml-auto flex items-center gap-1">
             <IconAction label="Search settings">
-              <Button variant="ghost" size="icon" onClick={openCommandSearch} aria-label="Search settings" className="md:hidden">
+              <Button variant="ghost" size="icon" data-focus-fallback="search" onClick={openCommandSearch} aria-label="Search settings" className="md:hidden">
                 <Search />
               </Button>
             </IconAction>
@@ -373,10 +375,10 @@ export function Header() {
             <div className="mx-1.5 hidden h-5 w-px bg-border xl:block" aria-hidden="true" />
 
             <Button
-              ref={importButtonRef}
+              data-focus-fallback="import"
               variant="outline"
               size="sm"
-              onClick={handleImport}
+              onClick={() => handleImport(null)}
               aria-label="Import config"
               className="hidden xl:inline-flex"
             >
@@ -397,7 +399,7 @@ export function Header() {
             <DropdownMenu modal={false}>
               <IconAction label="More actions">
                 <DropdownMenuTrigger asChild>
-                  <Button ref={moreButtonRef} variant="ghost" size="icon" aria-label="More actions" className="ml-1 md:size-8">
+                  <Button ref={moreButtonRef} data-focus-fallback="import" variant="ghost" size="icon" aria-label="More actions" className="ml-1 md:size-8">
                     <Ellipsis />
                   </Button>
                 </DropdownMenuTrigger>
@@ -415,7 +417,7 @@ export function Header() {
                         Browse themes
                       </Link>
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={handleImport}>
+                    <DropdownMenuItem onSelect={() => handleImport(null)}>
                       <FileUp />
                       Import config…
                     </DropdownMenuItem>
@@ -473,7 +475,7 @@ export function Header() {
         onOpenChange={setPresetsOpen}
         onCloseAutoFocus={(event) => {
           event.preventDefault();
-          presetsReturnRef.current?.focus();
+          restoreFocus(presetsReturnRef.current, "search");
         }}
       />
 

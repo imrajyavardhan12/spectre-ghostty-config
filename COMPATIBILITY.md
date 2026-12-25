@@ -6,7 +6,7 @@ Spectre treats Ghostty—not Spectre's UI, preview, or local schema—as the fin
 
 | Spectre release line | Verified Ghostty stable release | Public config option IDs | Last verified |
 | --- | --- | ---: | --- |
-| `0.7.x` | [`1.4.0`](https://ghostty.org/docs/install/release-notes/1-4-0) | 213 | 2026-12-01 |
+| `0.7.x` | [`1.4.0`](https://ghostty.org/docs/install/release-notes/1-4-0) | 213 | 2026-12-25 |
 
 The machine-readable source for this row is [`compatibility.json`](compatibility.json). The stable schema is pinned to Ghostty's immutable [`v1.4.0` Config.zig snapshot](https://github.com/ghostty-org/ghostty/blob/v1.4.0/src/config/Config.zig). Spectre's 213 local option IDs match that stable source snapshot. The [official configuration reference](https://ghostty.org/docs/config/reference) still listed the 1.3.1 set on the verification date, so the tagged source is the authority for this release.
 
@@ -38,7 +38,7 @@ The browser preview maps these settings:
 - foreground, background, background opacity, cursor, selection, and 16-color palette values
 - cursor style and cursor blinking
 
-These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and cursor blinking is enabled only for a boolean `true` value.
+These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and cursor blinking is enabled only for a boolean `true` value. `background-opacity` is previewed against the plain page behind the preview, so nothing shows through it. Colors you don't set use Ghostty's defaults. `cell-foreground` and `cell-background` are previewed as the window's colors, not each cell's.
 
 It does **not** claim pixel-for-pixel parity with native Ghostty. In particular, it does not reproduce native window chrome and compositor behavior, platform integrations, shell integration, clipboard policy, keybindings, commands, notifications, quick terminal behavior, custom shaders, installed-font availability, or every renderer-specific setting.
 
@@ -59,7 +59,7 @@ This is the verified stable target for Spectre `0.7.x`. Option IDs are checked a
 - **Colors** accept every form Ghostty 1.4.0 reads: `#rgb`, `#rrggbb`, 9 and 12 digit hex, bare `rgb` and `rrggbb`, `rgb:RR/GG/BB` (1 to 4 hex digits per channel), `rgbi:` fractions, and X11 names. In the editor only spaces and tabs around a color are ignored, as in Ghostty; an import still trims the whole line first. The forms added in 1.4.0 (`rgb:`, `rgbi:` and the longer hex) are named in the export warning for an older target. The preview, swatches, palette buttons and theme cards show them as `#rrggbb`. `bold-color` is still free text in Spectre, so it isn't validated, but the export warning covers it.
 - **`vt-window-resize-allowed` and `vt-xt-checksum-report`** are treated as sensitive when turned on, because they let a program move the window or read the screen back.
 
-Known limits: default values and default keybind notes describe 1.4.0 even when an older target is selected. Spectre cannot represent the word `unlimited` for the two byte limits; an import says so instead of calling it a bad number. `command-palette-entry = clear` and `~` expansion in `theme` paths are new in 1.4.0 and are not flagged for an older target, and a share link's banner counts newer options but not newer values.
+Known limits: default values and default keybind notes describe 1.4.0 even when an older target is selected. Spectre cannot represent the word `unlimited` for the two byte limits; an import says so instead of calling it a bad number, and does the same for `inf`, `nan` and hexadecimal in decimal options. Free-text options with a format of their own, such as `adjust-*`, `window-padding-*` and `font-variation`, are not checked against it. `command-palette-entry = clear` and `~` expansion in `theme` paths are new in 1.4.0 and are not flagged for an older target, and a share link's banner counts newer options but not newer values.
 
 ### Ghostty 1.3.1
 

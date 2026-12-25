@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useRef } from "react";
 import { Header } from "@/components/layout/Header";
 import { Sidebar, MobileCategoryBar } from "@/components/layout/Sidebar";
 import { ConfigPanel } from "@/components/editor/ConfigPanel";
@@ -12,6 +12,7 @@ import { PreviewPane, type PreviewPaneTab } from "@/components/editor/PreviewPan
 import { PreviewSheet } from "@/components/editor/PreviewSheet";
 import { MobileActionBar } from "@/components/editor/MobileActionBar";
 import { Category, ConfigOption } from "@/lib/schema/types";
+import { restoreFocus } from "@/lib/utils/restore-focus";
 import { useMediaQuery, WIDE_QUERY } from "@/lib/hooks/use-media-query";
 
 const PANE_STORAGE_KEY = "spectre-preview-pane";
@@ -28,6 +29,7 @@ function readPaneOpen(): boolean {
 export default function EditorPage() {
   const [activeCategory, setActiveCategory] = useState<Category>("fonts");
   const [sheetOpen, setSheetOpen] = useState(false);
+  const sheetOpenerRef = useRef<HTMLElement | null>(null);
   // The docked preview pane needs room for a readable settings column beside it.
   const isWide = useMediaQuery(WIDE_QUERY);
   const [paneOpen, setPaneOpenState] = useState(() => (typeof window === "undefined" ? true : readPaneOpen()));
@@ -51,7 +53,8 @@ export default function EditorPage() {
     if (isWide) setSheetOpen(false);
   }
 
-  const openPane = useCallback((tab: PreviewPaneTab) => {
+  const openPane = useCallback((tab: PreviewPaneTab, opener: HTMLElement) => {
+    sheetOpenerRef.current = opener;
     setPaneTab(tab);
     if (isWide) setPaneOpen(true);
     else setSheetOpen(true);
@@ -106,8 +109,8 @@ export default function EditorPage() {
             {!docked && (
               <FloatingActions
                 className="max-md:hidden"
-                preview={<PreviewToggleButton onOpen={() => openPane("preview")} />}
-                config={<ConfigOutput onOpen={() => openPane("config")} />}
+                preview={<PreviewToggleButton onOpen={(opener) => openPane("preview", opener)} />}
+                config={<ConfigOutput onOpen={(opener) => openPane("config", opener)} />}
               />
             )}
           </div>
@@ -121,7 +124,16 @@ export default function EditorPage() {
       </div>
 
       {!isWide && (
-        <PreviewSheet open={sheetOpen} onOpenChange={setSheetOpen} tab={paneTab} onTabChange={setPaneTab} />
+        <PreviewSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          tab={paneTab}
+          onTabChange={setPaneTab}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus(sheetOpenerRef.current, "preview");
+          }}
+        />
       )}
     </div>
   );
