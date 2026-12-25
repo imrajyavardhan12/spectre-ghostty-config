@@ -41,6 +41,7 @@ export type ImportDiagnosticCode =
   | "invalid-boolean"
   | "invalid-number"
   | "invalid-limit"
+  | "invalid-padding"
   | "unsupported-number-form"
   | "unsupported-number-range"
   | "number-out-of-range"
@@ -569,7 +570,10 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
         } else {
           const validation = validateConfigValue(option, value);
           if (!validation.valid) {
-            rejectValue("invalid-limit", validation.errors.join(" "));
+            rejectValue(
+              key.startsWith("window-padding-") ? "invalid-padding" : "invalid-limit",
+              validation.errors.join(" ")
+            );
             return;
           }
           candidateConfig[key] = value;

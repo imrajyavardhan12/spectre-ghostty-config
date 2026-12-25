@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { getOptionById } from '@/data/ghostty-options';
 import {
   validateConfigValue,
   validateGhosttyColor,
@@ -107,5 +108,25 @@ describe('validateConfigValue', () => {
 
     expect(result.valid).toBe(false);
     expect(result.errors).toContain('Enter a valid number.');
+  });
+
+  // Ghostty's WindowPadding.parseCLI: split at the first comma, trim spaces and tabs, parseInt(u32, _, 10).
+  it.each(['window-padding-x', 'window-padding-y'])('accepts one or two whole numbers for %s', (id) => {
+    const option = getOptionById(id)!;
+    for (const value of ['', '0', '2', '2,4', '2, 4', ' 2 ,\t4 ', '+5', '-0', '1_000', '4294967295,0']) {
+      expect(validateConfigValue(option, value), value).toMatchObject({ valid: true, normalizedValue: value });
+    }
+  });
+
+  it.each(['window-padding-x', 'window-padding-y'])('rejects what Ghostty cannot read for %s', (id) => {
+    const option = getOptionById(id)!;
+    for (const value of [' ', 'abc', '-3', '1.5', '10%', '2px', '2,', ',2', ',', '2,4,6', '2 4', '0x10', '1_', '4294967296', 2]) {
+      expect(validateConfigValue(option, value).valid, String(value)).toBe(false);
+    }
+  });
+
+  it('names the sides in the padding error', () => {
+    expect(validateConfigValue(getOptionById('window-padding-x')!, '10%').errors[0]).toContain('left,right');
+    expect(validateConfigValue(getOptionById('window-padding-y')!, '10%').errors[0]).toContain('top,bottom');
   });
 });

@@ -26,6 +26,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
 - Clearing a number field no longer sets it to 0.
 - `window-save-state = default` is exported as written instead of as an empty line, and the default shown for `selection-word-chars` is one Ghostty accepts.
+- `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept.
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
 - In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
 - Copy and Share in the editor's config pane say so when the browser refuses the clipboard, instead of doing nothing. Copy points to the text below to select by hand, and a slow copy that finishes late no longer overwrites the result of a newer one, there or on the shared-config page.

@@ -471,7 +471,7 @@ const windowOptions: ConfigOption[] = [
   {
     id: "window-padding-x",
     name: "Horizontal Padding",
-    description: "Horizontal padding in pixels or percentage.",
+    description: "Horizontal padding in points: one number for both sides, or left,right.",
     type: "string",
     default: "2",
     category: "window",
@@ -480,7 +480,7 @@ const windowOptions: ConfigOption[] = [
   {
     id: "window-padding-y",
     name: "Vertical Padding",
-    description: "Vertical padding in pixels or percentage.",
+    description: "Vertical padding in points: one number for both sides, or top,bottom.",
     type: "string",
     default: "2",
     category: "window",

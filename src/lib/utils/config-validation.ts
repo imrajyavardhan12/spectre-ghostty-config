@@ -229,10 +229,33 @@ function validateLimitValue(value: unknown): ConfigValidationResult {
   return isValidLimitText(value) ? valid(value) : invalid(["Use a whole number or unlimited."]);
 }
 
+// Options typed as Ghostty's `WindowPadding`: one number for both sides, or two split at the first
+// comma, with spaces and tabs around each. Each is read with Zig's `parseInt(u32, input, 10)`, so
+// decimals are invalid, while a sign (a minus only on zero) and underscores between digits are fine.
+const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
+const PADDING_NUMBER_PATTERN = /^(?:\+?[0-9]+(?:_+[0-9]+)*|-0+(?:_+0+)*)$/;
+const U32_MAX = 2 ** 32 - 1;
+
+function isValidPaddingNumber(text: string): boolean {
+  const digits = text.replace(/^[ \t]+|[ \t]+$/g, "");
+  return PADDING_NUMBER_PATTERN.test(digits) && Number(digits.replaceAll("_", "")) <= U32_MAX;
+}
+
+function validatePaddingValue(option: ConfigOption, value: unknown): ConfigValidationResult {
+  const sides = option.id === "window-padding-x" ? "left,right" : "top,bottom";
+  const message = `Use one whole number of points, or two separated by a comma (${sides}).`;
+  if (typeof value !== "string") return invalid([message]);
+  if (value === "") return valid(value);
+  const parts = value.split(",");
+  return parts.length <= 2 && parts.every(isValidPaddingNumber) ? valid(value) : invalid([message]);
+}
+
 export function validateConfigValue(option: ConfigOption, value: unknown): ConfigValidationResult {
   switch (option.type) {
     case "string":
-      return LIMIT_STRING_OPTIONS.has(option.id) ? validateLimitValue(value) : valid(value);
+      if (LIMIT_STRING_OPTIONS.has(option.id)) return validateLimitValue(value);
+      if (PADDING_OPTIONS.has(option.id)) return validatePaddingValue(option, value);
+      return valid(value);
     case "color":
       return validateColorValue(option, value);
     case "duration":
