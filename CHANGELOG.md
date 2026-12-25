@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept. A saved value Ghostty can't read, such as `10%`, is cleared when it loads and skipped in a share link; Ghostty was already using its own default for it.
+
 ## [0.7.3] - 2026-12-25
 
 ### Added
@@ -50,7 +54,6 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - `gtk-tabs-location` offers Left and Right only for a Ghostty target before 1.2, which removed them. Imports and exports that still use them say so.
 - A value that starts or ends with a tab, or is wrapped in double quotes, is quoted on export so Ghostty reads it unchanged.
 - `window-save-state = default` is exported as written instead of as an empty line, and the default shown for `selection-word-chars` is one Ghostty accepts.
-- `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept.
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
 - In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
 - Copy and Share in the editor's config pane say so when the browser refuses the clipboard, instead of doing nothing. Copy points to the text below to select by hand, and a slow copy that finishes late no longer overwrites the result of a newer one, there or on the shared-config page.

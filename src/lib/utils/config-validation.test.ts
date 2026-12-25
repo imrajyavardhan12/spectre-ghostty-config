@@ -125,6 +125,13 @@ describe('validateConfigValue', () => {
     }
   });
 
+  it('checks very long padding text without slowing down', () => {
+    const started = performance.now();
+    expect(validateConfigValue(getOptionById('window-padding-x')!, `1${' '.repeat(100_000)}x`).valid).toBe(false);
+    // Trimming with a regex like /[ \t]+$/ takes seconds on this input.
+    expect(performance.now() - started).toBeLessThan(250);
+  });
+
   it('names the sides in the padding error', () => {
     expect(validateConfigValue(getOptionById('window-padding-x')!, '10%').errors[0]).toContain('left,right');
     expect(validateConfigValue(getOptionById('window-padding-y')!, '10%').errors[0]).toContain('top,bottom');

@@ -1,5 +1,5 @@
 import type { ConfigOption } from "@/lib/schema/types";
-import { integerRange } from "@/lib/utils/config-validation";
+import { integerRange, isValidPaddingText, PADDING_OPTIONS } from "@/lib/utils/config-validation";
 import { repairWordChars } from "@/lib/utils/word-chars";
 
 /**
@@ -8,6 +8,8 @@ import { repairWordChars } from "@/lib/utils/word-chars";
  * becomes undefined, which leaves the option unset: Ghostty was using its default for it, and moving it into
  * range could turn a -1 meant as "no limit" into a limit of 0. A 64-bit number JavaScript can't count
  * exactly is one Ghostty does read, so it stays, as the largest number that can be exported exactly.
+ * Up to 0.7.3 the padding fields took any text and described it as "pixels or percentage", so a padding
+ * Ghostty can't read becomes undefined too.
  */
 export function repairSavedValue(option: ConfigOption | undefined, value: unknown): unknown {
   if (option?.type === "number" && typeof value === "number" && Number.isFinite(value)) {
@@ -19,5 +21,8 @@ export function repairSavedValue(option: ConfigOption | undefined, value: unknow
     return becameZero || whole < range.min || whole > range.max ? undefined : whole;
   }
   if (option?.id === "selection-word-chars" && typeof value === "string") return repairWordChars(value);
+  if (option && PADDING_OPTIONS.has(option.id) && typeof value === "string") {
+    return isValidPaddingText(value) ? value : undefined;
+  }
   return value;
 }

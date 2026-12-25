@@ -256,22 +256,26 @@ function validateWordCharsValue(value: unknown): ConfigValidationResult {
 // Options typed as Ghostty's `WindowPadding`: one number for both sides, or two split at the first
 // comma, with spaces and tabs around each. Each is read with Zig's `parseInt(u32, input, 10)`, so
 // decimals are invalid, while a sign (a minus only on zero) and underscores between digits are fine.
-const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
+export const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
 const PADDING_NUMBER_PATTERN = /^(?:\+?[0-9]+(?:_+[0-9]+)*|-0+(?:_+0+)*)$/;
 const U32_MAX = 2 ** 32 - 1;
 
 function isValidPaddingNumber(text: string): boolean {
-  const digits = text.replace(/^[ \t]+|[ \t]+$/g, "");
+  // Ghostty trims the same characters around a color.
+  const digits = trimGhosttyColorText(text);
   return PADDING_NUMBER_PATTERN.test(digits) && Number(digits.replaceAll("_", "")) <= U32_MAX;
+}
+
+/** Whether Ghostty can read this text as a padding option's value; an empty value just means unset. */
+export function isValidPaddingText(text: string): boolean {
+  const parts = text.split(",");
+  return text === "" || (parts.length <= 2 && parts.every(isValidPaddingNumber));
 }
 
 function validatePaddingValue(option: ConfigOption, value: unknown): ConfigValidationResult {
   const sides = option.id === "window-padding-x" ? "left,right" : "top,bottom";
   const message = `Use one whole number of points, or two separated by a comma (${sides}).`;
-  if (typeof value !== "string") return invalid([message]);
-  if (value === "") return valid(value);
-  const parts = value.split(",");
-  return parts.length <= 2 && parts.every(isValidPaddingNumber) ? valid(value) : invalid([message]);
+  return typeof value === "string" && isValidPaddingText(value) ? valid(value) : invalid([message]);
 }
 
 export function validateConfigValue(option: ConfigOption, value: unknown): ConfigValidationResult {
