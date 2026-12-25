@@ -34,6 +34,13 @@ describe("findSensitiveSettings", () => {
     ]);
   });
 
+  it("flags title reporting only when it is turned on", () => {
+    expect(findSensitiveSettings({ "title-report": true })).toEqual([
+      { key: "title-report", values: ["true"], reason: "weakens-protection" },
+    ]);
+    expect(findSensitiveSettings({ "title-report": false })).toEqual([]);
+  });
+
   it("returns nothing for ordinary appearance settings", () => {
     expect(
       findSensitiveSettings({

@@ -14,9 +14,18 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - Import review warns when a config runs programs or changes security settings, and lists those values before you confirm, as the shared-config page already did.
+- `title-report = true` is listed as a security setting in the import review and on the shared-config page, because it lets a program read the window title back as input. Ghostty turns it off by default.
+
+### Changed
+
+- A setting you choose stays in your config until you reset it, even when it matches Ghostty's default. Defaults change between Ghostty releases and differ between macOS and Linux, so an explicit choice is now always exported and shared. The editor counts these settings as "configured" instead of "modified".
 
 ### Fixed
 
+- Settings no longer vanish from an import, export or share link because Spectre had the wrong Ghostty default. `clipboard-write = ask` was dropped, which left Ghostty allowing every clipboard write. Also affected: `title-report = true`, `custom-shader-animation = false`, `window-position-x` and `window-position-y` at 0, `macos-option-as-alt = false`, `auto-update = off`, `auto-update-channel = stable`, `alpha-blending = native`, and the Linux cgroup limits at 0. A setting dropped by an earlier version can't be recovered: import your config again, or set it again.
+- Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
+- Clearing a number field no longer sets it to 0.
+- `window-save-state = default` is exported as written instead of as an empty line, and the default shown for `selection-word-chars` is one Ghostty accepts.
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
 - In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.
 - Copy and Share in the editor's config pane say so when the browser refuses the clipboard, instead of doing nothing. Copy points to the text below to select by hand, and a slow copy that finishes late no longer overwrites the result of a newer one, there or on the shared-config page.

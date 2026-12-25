@@ -172,7 +172,8 @@ describe('ghostty-options', () => {
       const numberOptions = allOptions.filter(o => o.type === 'number');
       const numberKinds = ['float', 'signed-integer', 'unsigned-integer'];
       for (const option of numberOptions) {
-        expect(typeof option.default).toBe('number');
+        // null means Ghostty leaves the option unset; zero is a value.
+        if (option.default !== null) expect(typeof option.default).toBe('number');
         expect(numberKinds).toContain(option.numberKind);
         if (option.numberKind === 'float') {
           expect([32, 64]).toContain(option.floatBits);
@@ -180,6 +181,24 @@ describe('ghostty-options', () => {
           expect([8, 16, 32, 64]).toContain(option.integerBits);
         }
       }
+    });
+
+    // Each was wrong once. The values are the pinned Ghostty 1.4.0 Config.zig's.
+    it.each([
+      ['clipboard-write', 'allow'],
+      ['title-report', false],
+      ['custom-shader-animation', 'true'],
+      ['selection-word-chars', ' \t\'"│`|:;,()[]{}<>$'],
+      ['alpha-blending', ''],
+      ['window-position-x', null],
+      ['window-position-y', null],
+      ['linux-cgroup-memory-limit', null],
+      ['linux-cgroup-processes-limit', null],
+      ['macos-option-as-alt', ''],
+      ['auto-update', ''],
+      ['auto-update-channel', ''],
+    ])('%s has the default Ghostty has', (id, expected) => {
+      expect(getOptionById(id)?.default).toBe(expected);
     });
 
     it('should have valid defaults for boolean options', () => {

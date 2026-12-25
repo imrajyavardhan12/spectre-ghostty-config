@@ -26,6 +26,7 @@ const WEAKENING_VALUES: Record<string, (value: unknown) => boolean> = {
   "clipboard-paste-protection": (value) => value === false,
   // Off by default because a program can move your window or read the screen back.
   "vt-window-resize-allowed": (value) => value === true,
+  "title-report": (value) => value === true,
   "vt-xt-checksum-report": (value) => value === true,
 };
 

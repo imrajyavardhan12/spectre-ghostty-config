@@ -32,7 +32,14 @@ export interface BaseConfigOption {
   name: string;
   description: string;
   type: OptionType;
+  /**
+   * What the control shows while the option isn't set. It never decides what is stored or exported:
+   * a value the user set is kept even when it equals this. "" and null leave the control empty, either
+   * because Ghostty has no default or because `defaultText` names it.
+   */
   default: unknown;
+  /** Shown as the default when `default` can't say it: it depends on the platform, device or Ghostty release, or the control stays empty. */
+  defaultText?: string;
   category: Category;
   subcategory?: string;
   platform?: Platform[];
@@ -43,12 +50,6 @@ export interface BaseConfigOption {
    * write it when the target predates the rename.
    */
   renamed?: { from: string; in: string };
-  /**
-   * Ghostty changed this option's default in this release. A value equal to
-   * `default` can still differ from what an older release uses, so it is kept
-   * and exported instead of being dropped as unmodified.
-   */
-  defaultChangedIn?: string;
   deprecated?: boolean;
   note?: string;
   hidden?: boolean; // Hide from settings UI (managed elsewhere)
@@ -69,7 +70,7 @@ export type NumberKind = "float" | "signed-integer" | "unsigned-integer";
 
 interface NumberOptionBase extends BaseConfigOption {
   type: "number";
-  default: number;
+  default: number | null;
   min?: number;
   max?: number;
   step?: number;

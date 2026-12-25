@@ -89,12 +89,12 @@ function CategoryPage({ category, highlightedOption }: ConfigPanelProps) {
                   setResetEntries(describeResetEntries(config, resetKeys));
                   setResetOpen(true);
                 }}
-                aria-label={`${modifiedCount} modified. Review and reset ${categoryInfo?.name} settings`}
+                aria-label={`${modifiedCount} configured. Review and reset ${categoryInfo?.name} settings`}
                 title="Review and reset this category"
                 className="-ml-1 inline-flex h-7 items-center gap-1.5 rounded-md px-2 text-[13px] font-medium text-accent-foreground transition-colors outline-none hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring"
               >
                 <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                {modifiedCount} modified
+                {modifiedCount} configured
                 <ChevronDown className="size-[13px]" aria-hidden="true" />
               </button>
             </>
@@ -287,7 +287,7 @@ function GroupedOptions({ category, groups, highlightedOption }: GroupedOptionsP
                   {modified > 0 && (
                     <>
                       <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                      <span className="sr-only">, {modified} modified</span>
+                      <span className="sr-only">, {modified} configured</span>
                     </>
                   )}
                 </button>

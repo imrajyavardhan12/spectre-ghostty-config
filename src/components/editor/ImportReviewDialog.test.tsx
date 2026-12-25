@@ -322,7 +322,7 @@ mouse-hide-while-typing = maybe
   });
 
   it('uses explicit defaults-only action copy for a meaningful empty result', () => {
-    const analysis = analyzeGhosttyConfig('font-size = 13\ncursor-style =\n');
+    const analysis = analyzeGhosttyConfig('font-size =\ncursor-style =\n');
 
     render(
       <ImportReviewDialog

@@ -20,7 +20,7 @@ export function FontSizeDemo() {
             Font size
             <span className="inline-flex h-[18px] items-center gap-1 rounded-full bg-accent px-1.5 text-[10.5px] text-accent-foreground">
               <span className="size-[5px] rounded-full bg-primary" aria-hidden="true" />
-              Modified
+              Configured
             </span>
           </div>
           <div className="font-mono text-xs text-subtle-foreground">font-size</div>

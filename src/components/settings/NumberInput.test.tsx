@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { act } from '@testing-library/react';
 import { NumberInput } from './NumberInput';
+import { getOptionById } from '@/data/ghostty-options';
 import { useConfigStore } from '@/lib/store/config-store';
 import type { NumberOption } from '@/lib/schema/types';
 
@@ -47,7 +48,60 @@ describe('NumberInput', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Increase Cursor Opacity' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Cursor Opacity' }));
     fireEvent.click(screen.getByRole('button', { name: 'Increase Cursor Opacity' }));
-    expect(useConfigStore.getState().config['cursor-opacity']).toBeUndefined();
+    expect(useConfigStore.getState().config['cursor-opacity']).toBe(1);
+  });
+
+  it('does not turn an emptied field into zero, and shows the value again on blur', () => {
+    render(<NumberInput option={option} showSlider={false} />);
+    const input = screen.getByLabelText('Cursor Opacity') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(input.value).toBe('');
+    expect(useConfigStore.getState().config).toEqual({});
+
+    fireEvent.change(input, { target: { value: '0.5' } });
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.blur(input);
+    expect(input.value).toBe('0.5');
+    expect(useConfigStore.getState().config['cursor-opacity']).toBe(0.5);
+  });
+
+  it('keeps every digit when a retyped number starts with the stored one', () => {
+    act(() => useConfigStore.getState().setValue('window-width', 1));
+    render(<NumberInput option={getOptionById('window-width') as NumberOption} />);
+    const input = screen.getByLabelText('Initial Width') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '1' } });
+    expect(input.value).toBe('1');
+    fireEvent.change(input, { target: { value: '12' } });
+    expect(useConfigStore.getState().config['window-width']).toBe(12);
+  });
+
+  it('does not step an unset limit down to a real zero', () => {
+    render(<NumberInput option={getOptionById('linux-cgroup-processes-limit') as NumberOption} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease CGroup Process Limit' }));
+    expect(useConfigStore.getState().config).toEqual({});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Increase CGroup Process Limit' }));
+    expect(useConfigStore.getState().config).toEqual({ 'linux-cgroup-processes-limit': 1 });
+  });
+
+  it('leaves an option Ghostty has no default for unset, and tells zero from unset', () => {
+    render(<NumberInput option={getOptionById('window-position-x') as NumberOption} />);
+    const input = screen.getByLabelText('Window Position X') as HTMLInputElement;
+    expect(input.value).toBe('');
+    expect(input.placeholder).toBe('Not set');
+
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(useConfigStore.getState().config).toEqual({ 'window-position-x': 0 });
+
+    fireEvent.change(input, { target: { value: '' } });
+    expect(useConfigStore.getState().config).toEqual({});
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease Window Position X' }));
+    expect(useConfigStore.getState().config).toEqual({ 'window-position-x': -1 });
   });
 
   it('keeps the precision of a typed value when stepping', () => {
