@@ -184,7 +184,21 @@ describe('GhosttyPreview lifecycle', () => {
     });
   });
 
-  it('applies configured background color and opacity to the preview window', async () => {
+  it('starts from Ghostty\'s own colors when none are set', async () => {
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+
+    expect(mocks.terminalInstances[0].options.theme).toMatchObject({
+      background: '#282c34',
+      foreground: '#ffffff',
+      red: '#cc6666',
+    });
+    const title = screen.getByText(/^Ghostty Preview/);
+    expect(title.closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+    expect(title).toHaveStyle({ color: '#ffffff' });
+  });
+
+  it('fades only the background with background-opacity, not the text', async () => {
     act(() => {
       useConfigStore.getState().setValue('background', '#123456');
       useConfigStore.getState().setValue('background-opacity', 0.5);
@@ -196,10 +210,17 @@ describe('GhosttyPreview lifecycle', () => {
     const previewWindow = screen
       .getByText(/^Ghostty Preview/)
       .closest('.rounded-xl');
-    expect(previewWindow).toHaveStyle({
-      backgroundColor: '#123456',
-      opacity: '0.5',
+    // Halfway between #123456 and the page behind it, in the window and in the terminal.
+    expect(previewWindow).toHaveStyle({ backgroundColor: '#132536' });
+    expect((previewWindow as HTMLElement).style.opacity).toBe('');
+    expect(mocks.terminalInstances[0].options.theme).toMatchObject({
+      background: '#132536',
+      foreground: '#ffffff',
     });
+    // Inverse text keeps the full background color.
+    await waitFor(() =>
+      expect(mocks.terminalInstances[0].write).toHaveBeenCalledWith(expect.stringContaining('\x1b[38;2;18;52;86;48;2;255;255;255mInverse'))
+    );
   });
 
   it('paints the preview window with the color forms of Ghostty 1.4 as CSS can read them', async () => {
@@ -255,7 +276,7 @@ describe('GhosttyPreview lifecycle', () => {
     expect(mocks.terminalInstances[1].options.fontSize).toBe(16);
   });
 
-  it('does not recreate the terminal when non-previewed options or wrapper-only opacity change', async () => {
+  it('does not recreate the terminal when non-previewed options change', async () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
 
@@ -263,7 +284,6 @@ describe('GhosttyPreview lifecycle', () => {
       useConfigStore.getState().setValue('scrollback-limit-bytes', 100_000_000);
       useConfigStore.getState().setValue('font-style', 'Bold');
       useConfigStore.getState().setValue('keybind', ['ctrl+a=new_tab']);
-      useConfigStore.getState().setValue('background-opacity', 0.75);
     });
 
     // Wait past the 300 ms debounce window to confirm no rebuild is scheduled.
@@ -273,11 +293,6 @@ describe('GhosttyPreview lifecycle', () => {
 
     expect(mocks.terminalInstances).toHaveLength(1);
     expect(mocks.terminalInstances[0].dispose).not.toHaveBeenCalled();
-
-    const previewWindow = screen
-      .getByText(/^Ghostty Preview/)
-      .closest('.rounded-xl');
-    expect(previewWindow).toHaveStyle({ opacity: '0.75' });
 
     // A mapped option still triggers a rebuild.
     act(() => {

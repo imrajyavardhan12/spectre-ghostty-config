@@ -25,6 +25,9 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ### Fixed
 
+- `background-opacity` fades only the background in the preview. It used to fade the text too, which Ghostty keeps at full strength.
+- With no colors set, the preview shows Ghostty's own default colors. It used to show Tokyo Night's.
+- The preview draws black text as black instead of light gray, and understands `cell-foreground` and `cell-background` for the cursor and selection.
 - The editor's config pane updates when you change the target Ghostty version, instead of showing the old version's warnings until the next edit.
 - Undo and redo restore the name of the applied theme along with its colors, so the `# Theme:` line in the exported file and in a share link matches them.
 - A value in double quotes that also holds a Unicode line separator keeps its quotes on export.

@@ -824,7 +824,8 @@ test("the preview renders built-in themes, following the system appearance for l
   await page.getByRole("button", { name: "Aesthetic", exact: true }).click();
   await page.getByRole("button", { name: "Apply Tokyo Night preset" }).click();
   await page.keyboard.press("Escape");
-  await expect(terminalArea).toHaveCSS("background-color", "rgb(26, 27, 38)");
+  // #1a1b26 at the preset's 95% opacity, over the page behind the preview.
+  await expect(terminalArea).toHaveCSS("background-color", "rgb(26, 27, 37)");
 
   // light:Rose Pine Dawn,dark:Rose Pine resolves to the light side here.
   await page.getByRole("button", { name: "Configuration Presets" }).click();

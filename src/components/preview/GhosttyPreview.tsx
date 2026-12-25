@@ -8,13 +8,13 @@ import { initGhostty } from "@/lib/ghostty/init";
 import {
   getPreviewSignature,
   mapConfigToTerminalOptions,
-  getDefaultTheme,
+  resolvePreviewColors,
+  resolveWindowColors,
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
 import { mergePreviewTheme } from "@/lib/ghostty/preview-theme";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
-import { toCssColor } from "@/lib/utils/ghostty-color";
 import { detectClientOS, type ClientOS } from "@/lib/platform";
 import type { ITerminalAddon, Terminal as GhosttyTerminal } from "ghostty-web";
 
@@ -83,7 +83,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       if (terminalRef.current !== term || fitAddonRef.current !== fitAddon) return;
 
       term.write("\x1bc");
-      term.write(generateDemoContent(appliedThemeRef.current, clientOS, term.cols));
+      term.write(generateDemoContent(appliedThemeRef.current, clientOS, term.cols, resolveWindowColors(configRef.current)));
       writtenCompactRef.current = isCompactDemoWidth(term.cols);
 
       if (fitTimerRef.current) {
@@ -158,7 +158,6 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       const configForTerminal = configRef.current;
       const signatureForTerminal = previewSignatureRef.current;
       const options = mapConfigToTerminalOptions(configForTerminal);
-      options.theme = { ...getDefaultTheme(), ...options.theme };
 
       createdTerm = new Terminal({ ...options, ghostty });
       createdFitAddon = new FitAddon();
@@ -228,7 +227,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   useEffect(() => {
     // Skip if not yet initialized. Comparing the mapped preview signature avoids
     // tearing down the terminal when unmapped options (keybinds, scrollback,
-    // font-style, or wrapper-only opacity) change, or when the initial loading
+    // font-style) change, or when the initial loading
     // state simply flips to ready.
     if (!isInitializedRef.current || loadingState !== "ready") {
       return;
@@ -305,25 +304,17 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     };
   }, [loadingState, fitAndMeasure, writeContent]);
 
-  const background = toCssColor((config["background"] as string) || "#1a1b26");
-  const foreground = toCssColor((config["foreground"] as string) || "#c0caf5");
-  const backgroundOpacity = (config["background-opacity"] as number) ?? 1;
+  const { background, foreground } = resolvePreviewColors(config);
   const isGtkDecoration = clientOS === "linux";
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5">
       <div
         className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border transition-all duration-300"
-        style={{
-          backgroundColor: background,
-          opacity: backgroundOpacity,
-        }}
+        style={{ backgroundColor: background }}
       >
         {/* Window chrome */}
-        <div
-          className="flex items-center justify-between px-3 py-2.5 border-b border-white/10"
-          style={{ backgroundColor: `${background}dd` }}
-        >
+        <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/10">
           <div className="flex w-full items-center gap-2">
             {!isGtkDecoration && (
               <div className="flex gap-1.5" aria-hidden="true">

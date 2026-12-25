@@ -26,6 +26,12 @@ describe("generateDemoContent", () => {
     expect(widest(content)).toBeLessThanOrEqual(cols);
   });
 
+  it.each([36, 60])("writes inverse text in the given window colors at %i columns", (cols) => {
+    const colors = { background: "#102030", foreground: "#ffeedd" };
+    expect(generateDemoContent(null, "macos", cols, colors)).toContain("\x1b[38;2;16;32;48;48;2;255;238;221mInverse");
+    expect(generateDemoContent(null, "macos", cols)).toContain("\x1b[7mInverse");
+  });
+
   it("cuts a long theme name to fit rather than wrapping it, in either layout", () => {
     const longest = GHOSTTY_BUILTIN_THEMES.reduce((a, b) => (b.length > a.length ? b : a));
 
