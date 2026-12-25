@@ -7,6 +7,7 @@ import {
   resolveRenamedKey,
 } from "@/lib/utils/config-options";
 import { normalizePaletteEntries } from "@/lib/utils/palette";
+import { repairSavedValue } from "@/lib/utils/saved-values";
 
 export function createConfigValues(): ConfigValues {
   return Object.create(null) as ConfigValues;
@@ -20,14 +21,12 @@ function normalizeValue(key: string, value: unknown): unknown {
   // An option that grew from a boolean into an enum (window-padding-balance in
   // Ghostty 1.4) keeps true and false as choices, but saved state and older
   // share links hold real booleans.
-  if (typeof value === "boolean") {
-    const option = getConfigOption(key);
-    if (option?.type === "enum" && option.options.some((choice) => choice.value === String(value))) {
-      return String(value);
-    }
+  const option = getConfigOption(key);
+  if (typeof value === "boolean" && option?.type === "enum" && option.options.some((choice) => choice.value === String(value))) {
+    return String(value);
   }
 
-  return Array.isArray(value) ? [...value] : value;
+  return Array.isArray(value) ? [...value] : repairSavedValue(option, value);
 }
 
 function valuesEqual(a: unknown, b: unknown): boolean {

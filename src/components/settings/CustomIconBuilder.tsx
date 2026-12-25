@@ -37,7 +37,7 @@ function IconColorField({ label, optionId, value, onChange }: IconColorFieldProp
   );
 }
 
-/** The custom-style icon editor, shown inside the App Icon row while "Custom" is selected. */
+/** The custom-style icon editor, shown inside the App Icon row while "Custom Style" is selected. */
 export function CustomIconBuilder() {
   const { getValue, setValue } = useConfigStore();
   const frame = (getValue("macos-icon-frame") as string) || "aluminum";

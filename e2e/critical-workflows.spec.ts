@@ -911,6 +911,22 @@ test("looking around the editor without changing anything configures nothing", a
   await expect(page.getByRole("banner").getByText(/configured/)).toHaveCount(0);
 });
 
+test("a number Ghostty would reject shows an error and stays out of the config", async ({ page }) => {
+  await page.goto("/editor");
+  await page.getByRole("button", { name: "Window", exact: true }).click();
+  const row = page.locator("#option-window-width");
+  const field = row.getByRole("spinbutton");
+  await field.press("ControlOrMeta+a");
+  await page.keyboard.type("100.5");
+  await field.blur();
+  await expect(field).toHaveValue("100.5");
+  await expect(row.getByText(/Use a whole number/)).toBeVisible();
+
+  await field.fill("120");
+  await expect(row.getByText(/Use a whole number/)).toHaveCount(0);
+  await expect(row.getByText("Configured", { exact: true })).toBeVisible();
+});
+
 test("a user can pick short choices from a segmented control and sees each default", async ({
   page,
 }) => {
@@ -958,7 +974,7 @@ test("a user can build a custom app icon inside the App Icon row", async ({ page
   await expect(row.getByTestId("custom-icon-builder")).toHaveCount(0);
 
   await row.getByRole("button", { name: /Click to change/ }).click();
-  await page.getByRole("button", { name: /^Custom/ }).click();
+  await page.getByRole("button", { name: /^Custom Style/ }).click();
   await page.keyboard.press("Escape");
 
   const builder = row.getByTestId("custom-icon-builder");
