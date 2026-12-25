@@ -51,7 +51,7 @@ function formatValue(key: string, value: unknown): string {
     }
 
     // Ghostty trims spaces and tabs around a value, then removes one pair of outer quotes.
-    if (/ |^\t|\t$|^".*"$/.test(value)) {
+    if (/ |^\t|\t$|^"[\s\S]*"$/.test(value)) {
       return `"${value}"`;
     }
   }

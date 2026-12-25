@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useRef } from "react";
-import { CircleX, FileText, FileX2, Info, ShieldAlert, TriangleAlert, X } from "lucide-react";
+import { useId, useMemo, useRef } from "react";
+import { CircleX, FileText, FileX2, Info, TriangleAlert, X } from "lucide-react";
+import { SensitiveSettingsNotice } from "@/components/share/SensitiveSettingsNotice";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ConfigValues } from "@/lib/schema/types";
+import { showTextDirection } from "@/lib/security/config-value-safety";
 import { findSensitiveSettings } from "@/lib/security/sensitive-options";
 import { isRepeatableOption } from "@/lib/utils/config-options";
 import type {
@@ -22,14 +24,6 @@ import type {
 } from "@/lib/utils/config-import-analysis";
 
 const GHOSTTY_CONFIG_REFERENCE_URL = "https://ghostty.org/docs/config/reference";
-const SENSITIVE_VALUE_PREVIEW_LENGTH = 160;
-
-function previewValue(value: string): string {
-  return value.length > SENSITIVE_VALUE_PREVIEW_LENGTH
-    ? `${value.slice(0, SENSITIVE_VALUE_PREVIEW_LENGTH)}…`
-    : value;
-}
-
 const SPECTRE_COMPATIBILITY_POLICY_URL =
   "https://github.com/imrajyavardhan12/spectre-ghostty-config/blob/main/COMPATIBILITY.md";
 
@@ -53,7 +47,7 @@ function formatInstructionValue(instruction: ImportInstruction): string {
     return "(reset to default)";
   }
 
-  return String(instruction.normalizedValue ?? "");
+  return showTextDirection(String(instruction.normalizedValue ?? ""));
 }
 
 function formatDiagnosticSeverity(diagnostic: ImportDiagnostic): string {
@@ -92,8 +86,7 @@ export function ImportReviewDialog({
   const descriptionId = useId();
   const replaceNoticeId = useId();
   const sensitiveSettingsHeadingId = useId();
-  const sensitiveSettings = findSensitiveSettings(analysis.candidateConfig);
-  const runsPrograms = sensitiveSettings.some((setting) => setting.reason === "runs-program");
+  const sensitiveSettings = useMemo(() => findSensitiveSettings(analysis.candidateConfig), [analysis]);
   const effectiveInstructions = analysis.instructions.filter(
     (instruction) =>
       instruction.disposition === "retained" ||
@@ -182,32 +175,12 @@ export function ImportReviewDialog({
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[22px] py-4">
           {sensitiveSettings.length > 0 && (
-            <section
-              aria-labelledby={sensitiveSettingsHeadingId}
-              className="flex gap-2.5 rounded-[9px] border border-destructive-border bg-destructive-soft px-3.5 py-3 text-[13px] leading-normal text-destructive-foreground"
-            >
-              <ShieldAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
-              <div className="min-w-0 flex-1">
-                <h3 id={sensitiveSettingsHeadingId} className="font-semibold">
-                  {runsPrograms
-                    ? "This config runs programs or changes security settings"
-                    : "This config changes security settings"}
-                </h3>
-                <p className="mt-[3px]">
-                  Review these values before importing a config from someone else, and only use it if you trust where it came from.
-                </p>
-                <ul className="mt-2 space-y-1 font-mono text-xs break-all">
-                  {sensitiveSettings.flatMap((setting) =>
-                    setting.values.map((value, index) => (
-                      <li key={`${setting.key}-${index}`}>
-                        <span className="opacity-80">{setting.key} = </span>
-                        <span>{previewValue(value)}</span>
-                      </li>
-                    ))
-                  )}
-                </ul>
-              </div>
-            </section>
+            <SensitiveSettingsNotice
+              settings={sensitiveSettings}
+              headingId={sensitiveSettingsHeadingId}
+              headingLevel="h3"
+              advice="Review these values before importing a config from someone else, and only use it if you trust where it came from."
+            />
           )}
 
           {analysis.diagnostics.length > 0 && (
@@ -262,7 +235,7 @@ export function ImportReviewDialog({
                             <>
                               {" Source value: "}
                               <code className="font-mono">
-                                {diagnostic.rawValue === "" ? "(empty)" : diagnostic.rawValue}
+                                {diagnostic.rawValue === "" ? "(empty)" : <bdi dir="ltr">{showTextDirection(diagnostic.rawValue)}</bdi>}
                               </code>
                               .
                             </>
@@ -308,7 +281,8 @@ export function ImportReviewDialog({
                         >
                           {instruction.key}
                         </a>
-                        {` = ${formatInstructionValue(instruction)}`}
+                        {" = "}
+                        <bdi dir="ltr">{formatInstructionValue(instruction)}</bdi>
                       </span>
                       {!instruction.known && (
                         <span className="h-fit shrink-0 self-center rounded-[4px] bg-warning-border px-1.5 py-px font-sans text-[10.5px] font-medium text-warning-foreground">
