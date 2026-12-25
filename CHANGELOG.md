@@ -11,6 +11,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+## [0.7.3] - 2026-12-25
+
 ### Added
 
 - Import review warns when a config runs programs or changes security settings, and lists those values before you confirm, as the shared-config page already did.
@@ -31,6 +33,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - The search shortcut does nothing while another dialog is open, instead of opening the palette on top of it.
 - `background-opacity` fades only the background in the preview. It used to fade the text too, which Ghostty keeps at full strength.
 - With no colors set, the preview shows Ghostty's own default colors. It used to show Tokyo Night's.
+- The preview no longer restarts when you change a setting it doesn't show, such as a keybind.
 - The preview draws black text as black instead of light gray, and understands `cell-foreground` and `cell-background` for the cursor and selection.
 - The editor's config pane updates when you change the target Ghostty version, instead of showing the old version's warnings until the next edit.
 - Undo and redo restore the name of the applied theme along with its colors, so the `# Theme:` line in the exported file and in a share link matches them.
