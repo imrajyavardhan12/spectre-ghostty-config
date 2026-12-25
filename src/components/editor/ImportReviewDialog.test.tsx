@@ -345,6 +345,102 @@ mouse-hide-while-typing = maybe
     );
   });
 
+  it('warns when the imported config runs programs or changes security settings', () => {
+    const analysis = analyzeGhosttyConfig(`
+font-size = 16
+command = /bin/zsh -l
+clipboard-read = allow
+`);
+
+    render(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={64}
+        currentSettingCount={1}
+        analysis={analysis}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    const warning = screen.getByRole('region', {
+      name: 'This config runs programs or changes security settings',
+    });
+    expect(warning).toHaveTextContent('command = /bin/zsh -l');
+    expect(warning).toHaveTextContent('clipboard-read = allow');
+    expect(warning).not.toHaveTextContent('font-size');
+    // Focus starts on Cancel, past the notice, so the dialog announces it on open.
+    expect(screen.getByRole('dialog', { name: 'Review import' })).toHaveAccessibleDescription(
+      /confirm\. This config runs programs or changes security settings .*will be replaced/
+    );
+  });
+
+  it('uses the security-only heading when no program options are set', () => {
+    const analysis = analyzeGhosttyConfig('clipboard-paste-protection = false');
+
+    render(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={34}
+        currentSettingCount={0}
+        analysis={analysis}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    const warning = screen.getByRole('region', {
+      name: 'This config changes security settings',
+    });
+    expect(warning).toHaveTextContent('clipboard-paste-protection = false');
+  });
+
+  it('truncates long sensitive values and hides the notice for safe or reset configs', () => {
+    const longValue = `/usr/bin/env ${'a'.repeat(200)}`;
+    const longAnalysis = analyzeGhosttyConfig(`command = ${longValue}`);
+    const { rerender } = render(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={256}
+        currentSettingCount={0}
+        analysis={longAnalysis}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    const warning = screen.getByRole('region', {
+      name: 'This config runs programs or changes security settings',
+    });
+    expect(warning).toHaveTextContent(`command = ${longValue.slice(0, 160)}…`);
+    expect(warning).not.toHaveTextContent(longValue);
+
+    const resetAnalysis = analyzeGhosttyConfig('command = /bin/zsh\ncommand =\nfont-size = 16');
+    rerender(
+      <ImportReviewDialog
+        open
+        fileName="config"
+        fileSize={48}
+        currentSettingCount={0}
+        analysis={resetAnalysis}
+        onOpenChange={vi.fn()}
+        onConfirm={vi.fn()}
+      />
+    );
+
+    expect(
+      screen.queryByRole('region', {
+        name: /security settings/,
+      })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Review import' })
+    ).not.toHaveAccessibleDescription(/security settings/);
+  });
+
   it('disables replacement when no meaningful instruction exists', () => {
     const analysis = analyzeGhosttyConfig('# comment only\nnot an instruction\n');
 

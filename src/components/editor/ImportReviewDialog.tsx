@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef } from "react";
-import { CircleX, FileText, FileX2, Info, TriangleAlert, X } from "lucide-react";
+import { CircleX, FileText, FileX2, Info, ShieldAlert, TriangleAlert, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ConfigValues } from "@/lib/schema/types";
+import { findSensitiveSettings } from "@/lib/security/sensitive-options";
 import { isRepeatableOption } from "@/lib/utils/config-options";
 import type {
   ImportAnalysis,
@@ -21,6 +22,14 @@ import type {
 } from "@/lib/utils/config-import-analysis";
 
 const GHOSTTY_CONFIG_REFERENCE_URL = "https://ghostty.org/docs/config/reference";
+const SENSITIVE_VALUE_PREVIEW_LENGTH = 160;
+
+function previewValue(value: string): string {
+  return value.length > SENSITIVE_VALUE_PREVIEW_LENGTH
+    ? `${value.slice(0, SENSITIVE_VALUE_PREVIEW_LENGTH)}…`
+    : value;
+}
+
 const SPECTRE_COMPATIBILITY_POLICY_URL =
   "https://github.com/imrajyavardhan12/spectre-ghostty-config/blob/main/COMPATIBILITY.md";
 
@@ -82,6 +91,9 @@ export function ImportReviewDialog({
   const externalLinkDescriptionId = useId();
   const descriptionId = useId();
   const replaceNoticeId = useId();
+  const sensitiveSettingsHeadingId = useId();
+  const sensitiveSettings = findSensitiveSettings(analysis.candidateConfig);
+  const runsPrograms = sensitiveSettings.some((setting) => setting.reason === "runs-program");
   const effectiveInstructions = analysis.instructions.filter(
     (instruction) =>
       instruction.disposition === "retained" ||
@@ -115,8 +127,12 @@ export function ImportReviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        // The destructive consequence in the footer is part of what is announced on open.
-        aria-describedby={`${descriptionId} ${replaceNoticeId}`}
+        // The security notice and the destructive consequence in the footer are part of what is announced on open.
+        aria-describedby={[
+          descriptionId,
+          sensitiveSettings.length > 0 && sensitiveSettingsHeadingId,
+          replaceNoticeId,
+        ].filter(Boolean).join(" ")}
         className="flex max-h-[calc(100dvh-4rem)] flex-col gap-0 overflow-hidden rounded-[14px] bg-popover p-0 shadow-lg sm:max-w-[640px] max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-h-none max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -165,6 +181,35 @@ export function ImportReviewDialog({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[22px] py-4">
+          {sensitiveSettings.length > 0 && (
+            <section
+              aria-labelledby={sensitiveSettingsHeadingId}
+              className="flex gap-2.5 rounded-[9px] border border-destructive-border bg-destructive-soft px-3.5 py-3 text-[13px] leading-normal text-destructive-foreground"
+            >
+              <ShieldAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
+              <div className="min-w-0 flex-1">
+                <h3 id={sensitiveSettingsHeadingId} className="font-semibold">
+                  {runsPrograms
+                    ? "This config runs programs or changes security settings"
+                    : "This config changes security settings"}
+                </h3>
+                <p className="mt-[3px]">
+                  Review these values before importing a config from someone else, and only use it if you trust where it came from.
+                </p>
+                <ul className="mt-2 space-y-1 font-mono text-xs break-all">
+                  {sensitiveSettings.flatMap((setting) =>
+                    setting.values.map((value, index) => (
+                      <li key={`${setting.key}-${index}`}>
+                        <span className="opacity-80">{setting.key} = </span>
+                        <span>{previewValue(value)}</span>
+                      </li>
+                    ))
+                  )}
+                </ul>
+              </div>
+            </section>
+          )}
+
           {analysis.diagnostics.length > 0 && (
             <section className="flex flex-col gap-2">
               <h3 className={sectionHeading}>
