@@ -259,6 +259,13 @@ test("an applied theme shows the next steps, and its preview returns focus to th
   await expect(sheet).toBeHidden();
   await expect(viewConfig).toBeFocused();
 
+  // Phones hide the button that opened the sheet, so the bar's link gets the focus.
+  await viewConfig.click();
+  await expect(sheet).toBeVisible();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.keyboard.press("Escape");
+  await expect(bar.getByRole("link", { name: /Open editor/ })).toBeFocused();
+
   await bar.getByRole("link", { name: /Open editor/ }).click();
   await expect(page).toHaveURL(/\/editor/);
 });

@@ -384,6 +384,7 @@
   .animate-pulse-glow,
   .animate-shimmer,
   .animate-gradient,
+  .animate-spin,
   /* Dialogs, sheets, menus, popovers and tooltips. */
   [data-slot$="-overlay"],
   [data-slot$="-content"] {
@@ -567,6 +568,10 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
     main {
       animation: none;
     }

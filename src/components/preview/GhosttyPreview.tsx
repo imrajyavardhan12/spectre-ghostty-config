@@ -446,9 +446,15 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
 }
 
 // Opens the preview pane; it sits in the floating pill with the config button.
-export function PreviewToggleButton({ onOpen }: { onOpen: () => void }) {
+export function PreviewToggleButton({ onOpen }: { onOpen: (opener: HTMLElement) => void }) {
   return (
-    <Button onClick={onOpen} aria-label="Open Preview" variant="ghost" className="h-9 gap-2 px-3.5">
+    <Button
+      data-focus-fallback="preview"
+      onClick={(event) => onOpen(event.currentTarget)}
+      aria-label="Open Preview"
+      variant="ghost"
+      className="h-9 gap-2 px-3.5"
+    >
       <Monitor className="size-4" />
       <span className="hidden sm:inline">Preview</span>
     </Button>
