@@ -7,6 +7,14 @@ const LINE_BREAK_PATTERN = /[\n\r]/;
 // breaks (NEL, LS, PS) and could visually split a value in previews.
 const UNSAFE_UNTRUSTED_VALUE_PATTERN = /[\x00-\x08\x0a-\x1f\x7f\x85\u2028\u2029]/;
 
+// Characters that reorder the text around them, so a value could read as something it isn't.
+const TEXT_DIRECTION_PATTERN = /[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g;
+
+/** The value for display, with characters that change text direction written out as `\u{202e}`. */
+export function showTextDirection(value: string): string {
+  return value.replace(TEXT_DIRECTION_PATTERN, (char) => `\\u{${char.charCodeAt(0).toString(16)}}`);
+}
+
 function someString(value: unknown, test: (entry: string) => boolean): boolean {
   if (typeof value === "string") return test(value);
   if (Array.isArray(value)) {

@@ -14,6 +14,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - Import review warns when a config runs programs or changes security settings, and lists those values before you confirm, as the shared-config page already did.
+- The security notice, in the import review and on the shared-config page, also covers keybinds and command palette entries that type a command into the terminal, `enquiry-response`, `clipboard-codepoint-map` entries that could put a command into copied text, themes loaded from a file, `macos-shortcuts = allow`, and `macos-auto-secure-input = false`. Each entry says what it does. `clipboard-write = allow` is no longer listed, because it is Ghostty's default.
+- The security notice, the shared-config listing and the import review write out invisible characters that change text direction, so a value can't read as something else. A long value says how many characters are not shown.
 - `title-report = true` is listed as a security setting in the import review and on the shared-config page, because it lets a program read the window title back as input. Ghostty turns it off by default.
 - `confirm-close-surface = always`, the two other non-native `fullscreen` modes, and `macos-icon = custom` can be chosen in the editor. Imports used to reject them.
 
@@ -23,6 +25,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ### Fixed
 
+- A value in double quotes that also holds a Unicode line separator keeps its quotes on export.
 - Settings no longer vanish from an import, export or share link because Spectre had the wrong Ghostty default. `clipboard-write = ask` was dropped, which left Ghostty allowing every clipboard write. Also affected: `title-report = true`, `custom-shader-animation = false`, `window-position-x` and `window-position-y` at 0, `macos-option-as-alt = false`, `auto-update = off`, `auto-update-channel = stable`, `alpha-blending = native`, and the Linux cgroup limits at 0. A setting dropped by an earlier version can't be recovered: import your config again, or set it again.
 - Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
 - Clearing a number field no longer sets it to 0.

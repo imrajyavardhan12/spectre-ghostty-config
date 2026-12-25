@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   containsConfigLineBreak,
   containsUnsafeValueCharacters,
+  showTextDirection,
 } from "@/lib/security/config-value-safety";
 
 describe("config value safety", () => {
@@ -32,5 +33,12 @@ describe("config value safety", () => {
     ]) {
       expect(containsUnsafeValueCharacters(value), JSON.stringify(value)).toBe(true);
     }
+  });
+});
+
+describe("showTextDirection", () => {
+  it("writes out characters that would reorder what the reader sees, and no others", () => {
+    expect(showTextDirection("a\u202eb\u2066c")).toBe("a\\u{202e}b\\u{2066}c");
+    expect(showTextDirection("título 日本 \u{1f469}\u200d\u{1f4bb}")).toBe("título 日本 \u{1f469}\u200d\u{1f4bb}");
   });
 });

@@ -98,11 +98,32 @@ describe('SharePage', () => {
 
     render(<SharePage />);
 
-    expect(screen.getByRole('region', { name: 'This config runs programs or changes security settings' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'This config can run programs or change security settings' })).toHaveTextContent(
       'command = /bin/fish --login'
     );
     expect(screen.getAllByText('Runs a program')).toHaveLength(1);
     expect(screen.getByText('Runs a program').closest('pre > div')).toHaveTextContent('command = "/bin/fish --login"');
+  });
+
+  it('writes out characters that would reorder a value on screen', () => {
+    currentSearchParams = new URLSearchParams(`c=${encodeConfig({ command: '/bin/a\u202eb' })}`);
+
+    const { container } = render(<SharePage />);
+
+    expect(screen.getByRole('region', { name: /can run programs/ })).toHaveTextContent('command = /bin/a\\u{202e}b');
+    expect(container.querySelector('pre')).toHaveTextContent('command = /bin/a\\u{202e}b');
+    expect(container.textContent).not.toContain('\u202e');
+  });
+
+  it('keeps values with right-to-left letters in the order of the file', () => {
+    currentSearchParams = new URLSearchParams(`c=${encodeConfig({ command: 'א;ls' })}`);
+
+    render(<SharePage />);
+
+    // The notice and the listing.
+    const values = screen.getAllByText('א;ls');
+    expect(values).toHaveLength(2);
+    for (const value of values) expect(value.closest('bdi')).toHaveAttribute('dir', 'ltr');
   });
 
   it('says so when the clipboard refuses the copy, and confirms when it works', async () => {
