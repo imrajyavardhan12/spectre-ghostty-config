@@ -45,7 +45,7 @@
     "ghostty-web": "^0.4.0",
     "lucide-react": "^1.54.0",
     "lz-string": "^1.5.0",
-    "next": "^16.3.6",
+    "next": "^16.4.6",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "tailwind-merge": "^3.7.0",
@@ -65,7 +65,7 @@
     "@vitest/coverage-v8": "^5.0.3",
     "@vitest/ui": "^5.0.3",
     "eslint": "^9.39.4",
-    "eslint-config-next": "16.3.6",
+    "eslint-config-next": "16.4.6",
     "jsdom": "^29.1.1",
     "playwright-core": "^1.64.0",
     "tailwindcss": "^4.3.3",
@@ -74,10 +74,11 @@
     "vitest": "^5.0.3"
   },
   "overrides": {
+    "baseline-browser-mapping": "^2.11.0",
     "brace-expansion": "^1.1.15",
     "flatted": "^3.4.2",
     "minimatch": "^3.1.5",
     "picomatch": "^4.0.4",
-    "postcss": "^8.5.15"
+    "postcss": "^8.5.23"
   }
 }

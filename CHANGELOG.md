@@ -25,6 +25,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - A setting you choose stays in your config until you reset it, even when it matches Ghostty's default. Defaults change between Ghostty releases and differ between macOS and Linux, so an explicit choice is now always exported and shared. The editor counts these settings as "configured" instead of "modified".
 
+### Security
+
+- Next.js is updated to 16.4.6, and `sharp` and `postcss` with it, for the vulnerabilities published for the earlier versions.
+
 ### Fixed
 
 - A dialog or side sheet reopened right after closing it no longer comes back under its own dark overlay, where a click closed it instead of reaching it.
