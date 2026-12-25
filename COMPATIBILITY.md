@@ -38,7 +38,7 @@ The browser preview maps these settings:
 - foreground, background, background opacity, cursor, selection, and 16-color palette values
 - cursor style and cursor blinking
 
-These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and cursor blinking is enabled only for a boolean `true` value.
+These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and cursor blinking is enabled only for a boolean `true` value. `background-opacity` is previewed against the plain page behind the preview, so nothing shows through it. Colors you don't set use Ghostty's defaults. `cell-foreground` and `cell-background` are previewed as the window's colors, not each cell's.
 
 It does **not** claim pixel-for-pixel parity with native Ghostty. In particular, it does not reproduce native window chrome and compositor behavior, platform integrations, shell integration, clipboard policy, keybindings, commands, notifications, quick terminal behavior, custom shaders, installed-font availability, or every renderer-specific setting.
 
