@@ -1049,4 +1049,14 @@ not an instruction
     expect(analysis.summary.skippedLineCount).toBe(1);
     expect(analysis.hasMeaningfulInstruction).toBe(false);
   });
+
+  it('keeps valid window padding as written and reports invalid padding', () => {
+    expect(
+      analyzeGhosttyConfig('window-padding-x = 2,4\nwindow-padding-y = 6').candidateConfig
+    ).toEqual({ 'window-padding-x': '2,4', 'window-padding-y': '6' });
+
+    const analysis = analyzeGhosttyConfig('window-padding-x = 10%');
+    expect(analysis.candidateConfig).toEqual({});
+    expect(analysis.diagnostics[0]).toMatchObject({ code: 'invalid-padding', severity: 'error' });
+  });
 });
