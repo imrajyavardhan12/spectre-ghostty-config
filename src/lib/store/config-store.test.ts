@@ -796,6 +796,56 @@ unknown-option = true
       expect(getStoreState().config).toEqual({ 'font-size': 16 });
     });
 
+    it('should restore the theme name along with the values it came with', () => {
+      resetHistoryAndConfig();
+      const store = () => useConfigStore.getState();
+      act(() => {
+        store().loadConfig({ background: '#111111' }, 'Dracula');
+        store().loadConfig({ background: '#222222' }, 'Nord');
+        store().setValue('background', '#333333');
+      });
+      expect(store().appliedTheme).toBeNull();
+
+      const seen: Array<[unknown, string | null]> = [];
+      const step = (move: 'undo' | 'redo') => {
+        act(() => store()[move]());
+        seen.push([store().config.background, store().appliedTheme]);
+      };
+      step('undo');
+      expect(store().exportConfig()).toContain('# Theme: Nord');
+      step('undo');
+      step('undo');
+      expect(store().exportConfig()).not.toContain('# Theme:');
+      step('redo');
+      step('redo');
+      step('redo');
+      expect(seen).toEqual([
+        ['#222222', 'Nord'],
+        ['#111111', 'Dracula'],
+        [undefined, null],
+        ['#111111', 'Dracula'],
+        ['#222222', 'Nord'],
+        ['#333333', null],
+      ]);
+    });
+
+    it('should bring the theme name back after a reset or an import', () => {
+      const store = () => useConfigStore.getState();
+      for (const change of [
+        () => store().resetAll(),
+        () => store().resetValue('background'),
+        () => store().resetValues(['background']),
+        () => store().applyImportedCandidate({ 'font-size': 18 }),
+      ]) {
+        resetHistoryAndConfig();
+        act(() => store().loadConfig({ background: '#111111' }, 'Dracula'));
+        act(change);
+        expect(store().appliedTheme).toBeNull();
+        act(() => store().undo());
+        expect(store().appliedTheme).toBe('Dracula');
+      }
+    });
+
     it('should not record undo and redo applications themselves', () => {
       resetHistoryAndConfig();
       act(() => {

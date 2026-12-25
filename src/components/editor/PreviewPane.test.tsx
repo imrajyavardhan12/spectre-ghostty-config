@@ -61,6 +61,23 @@ describe('PreviewPane', () => {
     expect(pre.querySelector('[aria-hidden="true"]')?.textContent).toBe('1');
   });
 
+  it('updates the config when only the target version or the theme name changes', () => {
+    const store = () => useConfigStore.getState();
+    const target = store().targetVersion;
+    act(() => store().loadConfig({ 'progress-style': false }));
+    render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    const pre = document.querySelector('pre')!;
+    expect(pre.textContent).not.toContain('newer than');
+
+    act(() => store().setTargetVersion('1.1.0'));
+    expect(pre.textContent).toContain('requires Ghostty newer than 1.1.0: progress-style');
+    act(() => store().setTargetVersion(target));
+    expect(pre.textContent).not.toContain('newer than');
+
+    act(() => store().setAppliedTheme('Dracula'));
+    expect(pre.textContent).toContain('# Theme: Dracula');
+  });
+
   it('scrolls the config sideways and by keyboard instead of clipping long lines', () => {
     act(() => {
       useConfigStore.getState().setValue('font-size', 16);
