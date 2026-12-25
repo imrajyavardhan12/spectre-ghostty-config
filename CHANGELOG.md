@@ -15,6 +15,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - Import review warns when a config runs programs or changes security settings, and lists those values before you confirm, as the shared-config page already did.
 - `title-report = true` is listed as a security setting in the import review and on the shared-config page, because it lets a program read the window title back as input. Ghostty turns it off by default.
+- `confirm-close-surface = always`, the two other non-native `fullscreen` modes, and `macos-icon = custom` can be chosen in the editor. Imports used to reject them.
 
 ### Changed
 
@@ -25,6 +26,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - Settings no longer vanish from an import, export or share link because Spectre had the wrong Ghostty default. `clipboard-write = ask` was dropped, which left Ghostty allowing every clipboard write. Also affected: `title-report = true`, `custom-shader-animation = false`, `window-position-x` and `window-position-y` at 0, `macos-option-as-alt = false`, `auto-update = off`, `auto-update-channel = stable`, `alpha-blending = native`, and the Linux cgroup limits at 0. A setting dropped by an earlier version can't be recovered: import your config again, or set it again.
 - Options Ghostty leaves unset say so instead of showing a made-up default, and defaults that depend on the platform name each one (font size is 13 on macOS and 12 elsewhere).
 - Clearing a number field no longer sets it to 0.
+- Imports accept more of what Ghostty accepts: older spellings such as `window-decoration = false`, `gtk-single-instance = desktop` and `macos-dock-drop-behavior = window`, `1` and `0` for `cursor-style-blink`, and numbers written like `1_000`.
+- The editor refuses more values that Ghostty rejects: fractions and out-of-range numbers in whole-number options, and a stray backslash in `selection-word-chars`. Settings and share links from an earlier version are corrected when they load; a number the option can't hold, such as -1 for a byte limit, goes back to Ghostty's default, which Ghostty was already using.
+- `gtk-tabs-location` offers Left and Right only for a Ghostty target before 1.2, which removed them. Imports and exports that still use them say so.
+- A value that starts or ends with a tab, or is wrapped in double quotes, is quoted on export so Ghostty reads it unchanged.
 - `window-save-state = default` is exported as written instead of as an empty line, and the default shown for `selection-word-chars` is one Ghostty accepts.
 - The weekly Ghostty drift check no longer fails when ghostty.org lists an option from a Ghostty release that isn't out yet (`window-close-tab-focus`, due in 1.5.0). It warns and names the option, then fails once that release is tagged, when Spectre's target has to move.
 - In development, saving a preview file no longer leaves the terminal preview blank until a reload. The preview now creates its terminal again whenever React re-runs its effects while keeping its state.

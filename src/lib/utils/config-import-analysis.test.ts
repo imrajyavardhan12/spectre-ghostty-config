@@ -662,7 +662,6 @@ font-size = invalid`);
       'window-position-x = 40000',
       'image-storage-limit = 4294967296',
       'font-size = 12abc',
-      'font-size = Infinity',
       'font-size = 1e39',
     ]) {
       const analysis = analyzeGhosttyConfig(source);

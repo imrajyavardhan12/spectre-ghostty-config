@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Check, Monitor } from "lucide-react";
+import { Check, FileImage, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Sheet,
@@ -72,8 +72,14 @@ const GHOSTTY_ICONS = [
     image: "/icons/xray.png",
   },
   {
+    id: "custom",
+    name: "Custom File",
+    description: "Your own image, from Custom Icon Path",
+    image: null,
+  },
+  {
     id: "custom-style",
-    name: "Custom",
+    name: "Custom Style",
     description: "Build your own custom icon",
     image: "/icons/frames/aluminum.png",
     isCustom: true,
@@ -144,13 +150,17 @@ export function IconPickerDialog({ trigger }: IconPickerDialogProps) {
 
                   {/* Icon Image */}
                   <div className="relative w-20 h-20 mb-2">
-                    <Image
-                      src={icon.image}
-                      alt={icon.name}
-                      fill
-                      sizes="80px"
-                      className="object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
-                    />
+                    {icon.image ? (
+                      <Image
+                        src={icon.image}
+                        alt={icon.name}
+                        fill
+                        sizes="80px"
+                        className="object-contain rounded-lg transition-transform duration-200 group-hover:scale-105"
+                      />
+                    ) : (
+                      <FileImage className="size-full p-4 text-muted-foreground" aria-hidden="true" />
+                    )}
                   </div>
 
                   {/* Label */}
@@ -169,13 +179,17 @@ export function IconPickerDialog({ trigger }: IconPickerDialogProps) {
           <div className="mt-6 p-4 rounded-lg bg-muted/50 border">
             <div className="flex items-center gap-4">
               <div className="relative w-16 h-16 shrink-0">
-                <Image
-                  src={GHOSTTY_ICONS.find(i => i.id === currentIcon)?.image || "/icons/official.png"}
-                  alt="Selected icon"
-                  fill
-                  sizes="64px"
-                  className="object-contain rounded-lg"
-                />
+                {currentIcon === "custom" ? (
+                  <FileImage className="size-full p-3 text-muted-foreground" aria-hidden="true" />
+                ) : (
+                  <Image
+                    src={GHOSTTY_ICONS.find(i => i.id === currentIcon)?.image || "/icons/official.png"}
+                    alt="Selected icon"
+                    fill
+                    sizes="64px"
+                    className="object-contain rounded-lg"
+                  />
+                )}
               </div>
               <div>
                 <h4 className="font-medium">
@@ -194,6 +208,12 @@ export function IconPickerDialog({ trigger }: IconPickerDialogProps) {
           {currentIcon === "custom-style" && (
             <p className="mt-4 text-xs text-muted-foreground">
               The frame and colors are set in the App Icon row.
+            </p>
+          )}
+
+          {currentIcon === "custom" && (
+            <p className="mt-4 text-xs text-muted-foreground">
+              The image file is set in Custom Icon Path.
             </p>
           )}
 
