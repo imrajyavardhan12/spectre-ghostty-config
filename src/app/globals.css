@@ -383,7 +383,10 @@
   .animate-float,
   .animate-pulse-glow,
   .animate-shimmer,
-  .animate-gradient {
+  .animate-gradient,
+  /* Dialogs, sheets, menus, popovers and tooltips. */
+  [data-slot$="-overlay"],
+  [data-slot$="-content"] {
     animation: none;
   }
 }

@@ -1310,6 +1310,66 @@ test("a user can retry the terminal preview after WASM loading fails", async ({
   await expect(page.getByText("Starting Ghostty…")).not.toBeVisible();
 });
 
+for (const { name, slot, width, trigger } of [
+  { name: "search palette", slot: "dialog", width: 1440, trigger: /Search \d+ options/ },
+  { name: "preview sheet", slot: "sheet", width: 390, trigger: "Preview" },
+]) {
+  test(`the ${name} can be reopened while it is still closing`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto("/editor");
+    await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
+    const button = page.getByRole("button", { name: trigger });
+    const content = page.locator(`[data-slot=${slot}-content]`);
+    // Taken now, because an open dialog hides the rest of the page from role queries.
+    const opener = await button.elementHandle();
+    await button.click();
+    await expect(content).toBeVisible();
+    await content.evaluate((element) => Promise.all(element.getAnimations().map((animation) => animation.finished)));
+
+    // Reopen as soon as the overlay is gone: the content used to stay longer and end up under the new one.
+    const onTop = await page.evaluate(
+      async ({ slot, opener }) => {
+        const find = (part: string) => document.querySelector(`[data-slot=${slot}-${part}]`);
+        const overlayGone = new Promise<void>((resolve) => {
+          const observer = new MutationObserver(() => {
+            if (find("overlay")) return;
+            observer.disconnect();
+            resolve();
+          });
+          observer.observe(document.body, { childList: true, subtree: true });
+        });
+        document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+        await overlayGone;
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        (opener as HTMLElement).click();
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        const reopened = find("content");
+        await Promise.all(reopened?.getAnimations().map((animation) => animation.finished) ?? []);
+        const box = reopened?.getBoundingClientRect();
+        const top = box && document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        return top?.closest("[data-slot$=-content], [data-slot$=-overlay]")?.getAttribute("data-slot");
+      },
+      { slot, opener }
+    );
+    expect(onTop).toBe(`${slot}-content`);
+  });
+}
+
+test("dialogs and sheets open without moving when reduced motion is on", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/editor");
+
+  for (const [button, slot] of [["Preview", "sheet"], ["Search settings", "dialog"]]) {
+    await page.getByRole("button", { name: button, exact: true }).click();
+    for (const part of ["overlay", "content"]) {
+      await expect(page.locator(`[data-slot=${slot}-${part}]`)).toHaveCSS("animation-name", "none");
+    }
+    await page.keyboard.press("Escape");
+    await expect(page.locator(`[data-slot=${slot}-content]`)).toHaveCount(0);
+  }
+});
+
 test("a user can open presets and browse themes from the search palette", async ({ page }) => {
   await page.goto("/editor");
   await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
