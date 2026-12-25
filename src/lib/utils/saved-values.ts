@@ -9,7 +9,7 @@ import { repairWordChars } from "@/lib/utils/word-chars";
  * range could turn a -1 meant as "no limit" into a limit of 0. A 64-bit number JavaScript can't count
  * exactly is one Ghostty does read, so it stays, as the largest number that can be exported exactly.
  * Up to 0.7.3 the padding fields took any text and described it as "pixels or percentage", so a padding
- * Ghostty can't read becomes undefined too.
+ * Ghostty can't read becomes undefined too. Presets stored padding as a number until June 2026; it becomes text.
  */
 export function repairSavedValue(option: ConfigOption | undefined, value: unknown): unknown {
   if (option?.type === "number" && typeof value === "number" && Number.isFinite(value)) {
@@ -21,8 +21,9 @@ export function repairSavedValue(option: ConfigOption | undefined, value: unknow
     return becameZero || whole < range.min || whole > range.max ? undefined : whole;
   }
   if (option?.id === "selection-word-chars" && typeof value === "string") return repairWordChars(value);
-  if (option && PADDING_OPTIONS.has(option.id) && typeof value === "string") {
-    return isValidPaddingText(value) ? value : undefined;
+  if (option && PADDING_OPTIONS.has(option.id) && (typeof value === "string" || typeof value === "number")) {
+    const text = String(value);
+    return isValidPaddingText(text) ? text : undefined;
   }
   return value;
 }

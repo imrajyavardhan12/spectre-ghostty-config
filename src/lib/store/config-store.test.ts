@@ -1048,12 +1048,12 @@ describe('resetValues', () => {
     act(() => {
       useConfigStore.getState().setValue('font-size', 16);
       useConfigStore.getState().setValue('cursor-style', 'bar');
-      useConfigStore.getState().setValue('window-padding-x', 12);
+      useConfigStore.getState().setValue('window-padding-x', '12');
       useHistoryStore.getState().clear();
       useConfigStore.getState().resetValues(['font-size', 'cursor-style']);
     });
 
-    expect(useConfigStore.getState().config).toEqual({ 'window-padding-x': 12 });
+    expect(useConfigStore.getState().config).toEqual({ 'window-padding-x': '12' });
     expect(useHistoryStore.getState().past).toHaveLength(1);
 
     act(() => {
@@ -1062,7 +1062,7 @@ describe('resetValues', () => {
     expect(useConfigStore.getState().config).toMatchObject({
       'font-size': 16,
       'cursor-style': 'bar',
-      'window-padding-x': 12,
+      'window-padding-x': '12',
     });
   });
 

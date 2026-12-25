@@ -13,7 +13,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ### Fixed
 
-- `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept. A saved value Ghostty can't read, such as `10%`, is cleared when it loads and skipped in a share link; Ghostty was already using its own default for it.
+- `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept. A saved value Ghostty can't read, such as `10%`, is cleared when it loads and skipped in a share link; Ghostty was already using its own default for it. Padding from an older preset, which Spectre stored as a number, still loads, and a share link that holds one no longer skips it.
 
 ## [0.7.3] - 2026-12-25
 
