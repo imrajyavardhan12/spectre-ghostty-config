@@ -370,6 +370,10 @@ clipboard-read = allow
     expect(warning).toHaveTextContent('command = /bin/zsh -l');
     expect(warning).toHaveTextContent('clipboard-read = allow');
     expect(warning).not.toHaveTextContent('font-size');
+    // Focus starts on Cancel, past the notice, so the dialog announces it on open.
+    expect(screen.getByRole('dialog', { name: 'Review import' })).toHaveAccessibleDescription(
+      /confirm\. This config runs programs or changes security settings .*will be replaced/
+    );
   });
 
   it('uses the security-only heading when no program options are set', () => {
@@ -432,6 +436,9 @@ clipboard-read = allow
         name: /security settings/,
       })
     ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('dialog', { name: 'Review import' })
+    ).not.toHaveAccessibleDescription(/security settings/);
   });
 
   it('disables replacement when no meaningful instruction exists', () => {

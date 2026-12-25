@@ -127,8 +127,12 @@ export function ImportReviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        // The destructive consequence in the footer is part of what is announced on open.
-        aria-describedby={`${descriptionId} ${replaceNoticeId}`}
+        // The security notice and the destructive consequence in the footer are part of what is announced on open.
+        aria-describedby={[
+          descriptionId,
+          sensitiveSettings.length > 0 && sensitiveSettingsHeadingId,
+          replaceNoticeId,
+        ].filter(Boolean).join(" ")}
         className="flex max-h-[calc(100dvh-4rem)] flex-col gap-0 overflow-hidden rounded-[14px] bg-popover p-0 shadow-lg sm:max-w-[640px] max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-h-none max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
