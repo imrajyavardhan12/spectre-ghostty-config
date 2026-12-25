@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
 import { Loader2, MonitorX, RefreshCw, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfigStore } from "@/lib/store/config-store";
@@ -23,7 +23,8 @@ interface GhosttyPreviewProps {
   onViewConfig?: () => void;
 }
 
-type LoadingState = "idle" | "loading" | "ready" | "error";
+/** `loading` is what starts the terminal: at first, on Retry, and when the effects run again. */
+type LoadingState = "loading" | "ready" | "error";
 type FitAddonLike = ITerminalAddon & { fit: () => void };
 
 // ghostty-web ignores fit() for 50 ms after a resize; wait a little longer before the last one.
@@ -31,7 +32,7 @@ const FIT_SETTLE_MS = 60;
 const DEBOUNCE_MS = 300;
 
 export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
-  const [loadingState, setLoadingState] = useState<LoadingState>("idle");
+  const [loadingState, setLoadingState] = useState<LoadingState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [clientOS] = useState<ClientOS>(() => detectClientOS());
   const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
@@ -65,9 +66,12 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const lastCreatedSignatureRef = useRef<string | null>(null);
   // Which sample layout is on screen, so a resize across the width threshold can swap it.
   const writtenCompactRef = useRef<boolean | null>(null);
-  configRef.current = config;
-  appliedThemeRef.current = appliedTheme;
-  previewSignatureRef.current = previewSignature;
+  // A layout effect, so the effects below and the async terminal setup always see the latest values.
+  useLayoutEffect(() => {
+    configRef.current = config;
+    appliedThemeRef.current = appliedTheme;
+    previewSignatureRef.current = previewSignature;
+  }, [config, appliedTheme, previewSignature]);
 
   // Fit the terminal to its box, then report the grid it ended up with.
   const fitAndMeasure = useCallback((fitAddon: FitAddonLike | null) => {
@@ -118,19 +122,13 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     }
   }, []);
 
-  const createTerminal = useCallback(async (showLoading = true) => {
+  const createTerminal = useCallback(async () => {
     if (!containerRef.current) return;
 
     const requestId = ++creationRequestRef.current;
     const isCurrentRequest = () =>
       requestId === creationRequestRef.current &&
       containerRef.current !== null;
-
-    if (showLoading) {
-      setLoadingState("loading");
-      setGridSize(null);
-    }
-    setError(null);
 
     let createdTerm: GhosttyTerminal | null = null;
     let createdFitAddon: FitAddonLike | null = null;
@@ -216,10 +214,11 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     }
   }, [disposeTerminal, fitAndMeasure, writeContent]);
 
-  // Initial terminal creation when the preview mounts
   useEffect(() => {
-    if (loadingState === "idle") {
-      createTerminal(true);
+    if (loadingState === "loading") {
+      // It sets state only after awaiting the engine, which the rule can't see.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      void createTerminal();
     }
   }, [loadingState, createTerminal]);
 
@@ -245,7 +244,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
 
     debounceTimerRef.current = setTimeout(() => {
       if (lastCreatedSignatureRef.current !== previewSignatureRef.current) {
-        void createTerminal(false);
+        void createTerminal();
       }
     }, DEBOUNCE_MS);
 
@@ -259,7 +258,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   // Cleanup on unmount. Invalidate pending initialization before disposing,
   // otherwise a late WASM import could attach a terminal to a container that
   // is no longer mounted. Fast Refresh and <Activity> also run this, then run
-  // the effects again with state kept: going back to idle makes the effect above
+  // the effects again with state kept: going back to loading makes the effect above
   // create a new terminal instead of leaving a "ready" preview with nothing in it.
   useEffect(() => {
     return () => {
@@ -268,7 +267,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
         clearTimeout(debounceTimerRef.current);
       }
       disposeTerminal();
-      setLoadingState("idle");
+      setLoadingState("loading");
     };
   }, [disposeTerminal]);
 
@@ -331,7 +330,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
               Ghostty Preview
             </span>
             <span className="flex-1" />
-            {gridSize && (
+            {loadingState === "ready" && gridSize && (
               <span className="font-mono text-[11px] opacity-60" style={{ color: foreground }}>
                 {gridSize.cols}×{gridSize.rows}
               </span>
@@ -398,9 +397,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
               <div className="mt-1 flex gap-2">
                 <Button
                   size="sm"
-                  onClick={() => {
-                    void createTerminal(true);
-                  }}
+                  onClick={() => setLoadingState("loading")}
                 >
                   <RefreshCw aria-hidden="true" className="size-3.5" />
                   Retry
