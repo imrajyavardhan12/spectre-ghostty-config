@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { allOptions } from "@/data/ghostty-options";
+import { exportGhosttyConfig } from "@/lib/utils/config-export";
+import { analyzeGhosttyConfig } from "@/lib/utils/config-import-analysis";
 import { normalizeConfigValues } from "@/lib/utils/config-normalization";
+import { decodeConfig, encodeConfig } from "@/lib/utils/url-share";
 
 describe("normalizeConfigValues", () => {
   it("reads a renamed key as the option's current id", () => {
@@ -8,7 +12,7 @@ describe("normalizeConfigValues", () => {
     });
   });
 
-  it("keeps a value equal to a default Ghostty changed, since an older release used another one", () => {
+  it("keeps a value equal to the default under either name", () => {
     expect(normalizeConfigValues({ "scrollback-limit": 50_000_000 })).toEqual({
       "scrollback-limit-bytes": 50_000_000,
     });
@@ -17,8 +21,50 @@ describe("normalizeConfigValues", () => {
     });
   });
 
-  it("still drops a value equal to the default of an option whose default never changed", () => {
-    expect(normalizeConfigValues({ "link-osc8": true, "mouse-hide-while-typing": false })).toEqual({});
+  it("keeps explicit values that equal the default, including false, zero and empty-looking ones", () => {
+    const config = {
+      "link-osc8": true,
+      "mouse-hide-while-typing": false,
+      "window-position-x": 0,
+      "clipboard-write": "allow",
+      "font-size": 13,
+    };
+    expect(normalizeConfigValues(config)).toEqual(config);
+  });
+
+  it("drops only the values that leave an option to Ghostty", () => {
+    expect(
+      normalizeConfigValues({
+        title: "",
+        background: "",
+        "copy-on-select": "",
+        "macos-option-as-alt": "",
+        "window-position-x": null,
+        "font-size": undefined,
+        palette: [],
+        keybind: [],
+        "font-family": [],
+      })
+    ).toEqual({});
+  });
+
+  // A default in our schema can be wrong, change in a Ghostty release or differ per platform.
+  // None of that may cost someone a setting they wrote down.
+  it("carries every option's own default through import, export, a share link and a reload", () => {
+    const lines = allOptions
+      .filter((option) => option.default !== null && option.default !== "" && !Array.isArray(option.default))
+      .map((option) => ({ id: option.id, line: `${option.id} = ${option.default}` }));
+    expect(lines.length).toBeGreaterThan(100);
+
+    const imported = analyzeGhosttyConfig(lines.map(({ line }) => line).join("\n")).normalizedConfig;
+    expect(lines.filter(({ id }) => !(id in imported))).toEqual([]);
+
+    const shared = decodeConfig(encodeConfig(imported))!;
+    expect(shared.config).toEqual({ ...imported });
+    expect(normalizeConfigValues(JSON.parse(JSON.stringify(imported)))).toEqual(imported);
+
+    const exported = analyzeGhosttyConfig(exportGhosttyConfig(imported)).normalizedConfig;
+    expect(exported).toEqual(imported);
   });
 
   it("keeps every explicit copy-on-select choice, because Ghostty's own default depends on the platform", () => {

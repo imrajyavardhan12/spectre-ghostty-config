@@ -18,8 +18,13 @@ function formatValue(key: string, value: unknown): string {
 
   if (value === null || value === undefined) return "";
 
-  // Convert UI sentinel back to Ghostty's empty-string enum default.
-  if (value === "default" && option?.type === "enum") {
+  // Older saved state used "default" for an enum left to Ghostty. Where Ghostty itself has a
+  // "default" choice (window-save-state), it is a value like any other.
+  if (
+    value === "default" &&
+    option?.type === "enum" &&
+    !option.options.some((choice) => choice.value === "default")
+  ) {
     return "";
   }
 

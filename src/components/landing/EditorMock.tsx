@@ -104,7 +104,7 @@ export function EditorMock() {
             </div>
             <span className="flex-1" />
             <span className="flex h-[22px] items-center gap-1.5 rounded-full bg-accent px-2 text-[11px] font-medium text-accent-foreground">
-              <span className="size-[5px] rounded-full bg-primary" />{MODIFIED_TOTAL} modified
+              <span className="size-[5px] rounded-full bg-primary" />{MODIFIED_TOTAL} configured
             </span>
             <span className="flex h-[26px] items-center gap-[5px] rounded-md bg-primary px-2.5 text-xs font-medium text-primary-foreground">
               <Download className="size-3" />

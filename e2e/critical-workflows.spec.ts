@@ -25,7 +25,7 @@ test("a user can edit, inspect, share, and reopen a configuration", async ({
   const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
   await fontSize.fill("16");
 
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
   await page.getByRole("tab", { name: /^Config/ }).click();
   await expect(page.locator("pre")).toContainText(
     `Spectre schema target: Ghostty ${compatibility.ghostty.stableVersion}`
@@ -125,7 +125,7 @@ test("a user can import and export a Ghostty configuration", async ({ page }) =>
   await fileChooser.setFiles(importedFile);
   await page.getByRole("button", { name: "Replace with 2 settings" }).click();
 
-  await expect(page.getByRole("banner").getByText("2 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("2 configured", { exact: true })).toBeVisible();
   await expect(page.getByText("Imported 2 settings.", { exact: true })).toBeAttached();
   await expect(page.getByRole("status").filter({ hasText: "Imported 2 settings" }).getByRole("button", { name: "Undo" })).toBeVisible();
   await expect(importButton).toBeFocused();
@@ -205,7 +205,7 @@ test("a user can explicitly import valid settings from a partially invalid file"
     .getByRole("button", { name: "Replace with 2 settings and skip 1 line" })
     .click();
 
-  await expect(page.getByRole("banner").getByText("2 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("2 configured", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Imported 2 settings and skipped 1 line.", {
       exact: true,
@@ -256,7 +256,7 @@ test("a user can retain unverified options while unsafe names are rejected", asy
   await page
     .getByRole("button", { name: "Replace with 2 settings and skip 2 lines" })
     .click();
-  await expect(page.getByRole("banner").getByText("2 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("2 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: /^Config/ }).click();
   const output = page.locator("pre");
@@ -320,7 +320,7 @@ test("a user can review and apply duplicate, reset, repeatable, and path semanti
   await page
     .getByRole("button", { name: "Replace with 4 settings and skip 1 line" })
     .click();
-  await expect(page.getByRole("banner").getByText("4 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("4 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: /^Config/ }).click();
   const output = page.locator("pre");
@@ -386,7 +386,7 @@ test("a user can review structured palette, keybind, and config-file instruction
   await page
     .getByRole("button", { name: "Replace with 3 settings and skip 3 lines" })
     .click();
-  await expect(page.getByRole("banner").getByText("3 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("3 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("tab", { name: /^Config/ }).click();
   const output = page.locator("pre");
@@ -720,7 +720,7 @@ test("a user can inspect a preset, apply it, and undo it in one step", async ({ 
   await page.goto("/editor");
   const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
   await fontSize.fill("16");
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Configuration Presets" }).click();
   const comfortable = page.getByRole("article", { name: "Comfortable" });
@@ -737,7 +737,7 @@ test("a user can inspect a preset, apply it, and undo it in one step", async ({ 
   // Applying is a single history step: one undo restores the previous config.
   await page.getByRole("banner").getByRole("button", { name: "Undo" }).click();
   await expect(fontSize).toHaveValue("16");
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
 });
 
 test("a wide-screen user edits beside a docked preview and can collapse it", async ({ page }) => {
@@ -851,9 +851,9 @@ test("a user can jump between option groups in a long category", async ({ page }
     "location"
   );
 
-  // A modified group says so in its chip.
+  // A configured group says so in its chip.
   await page.locator("#option-unfocused-split-opacity").getByRole("spinbutton").fill("0.5");
-  await expect(splits).toHaveAccessibleName(/1 modified/);
+  await expect(splits).toHaveAccessibleName(/1 configured/);
 
   // Short categories are a single list with no group bar.
   await page.getByRole("button", { name: "Cursor", exact: true }).click();
@@ -861,17 +861,54 @@ test("a user can jump between option groups in a long category", async ({ page }
   await expect(page.getByRole("navigation", { name: "Groups" })).toHaveCount(0);
 });
 
-test("a first-time visitor sees a setting as modified and can reset it", async ({ page }) => {
+test("a first-time visitor sees a setting as configured and can reset it", async ({ page }) => {
   await page.goto("/editor");
   const row = page.locator("#option-font-size");
   const fontSize = row.getByRole("spinbutton");
   await fontSize.fill("16");
 
-  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(row.getByText("Configured", { exact: true })).toBeVisible();
   await row.hover();
   await row.getByRole("button", { name: "Reset Font Size to default" }).click();
   await expect(fontSize).toHaveValue("13");
-  await expect(row.getByText("Modified", { exact: true })).toHaveCount(0);
+  await expect(row.getByText("Configured", { exact: true })).toHaveCount(0);
+});
+
+test("a choice that matches Ghostty's default survives import, a reload and export", async ({ page }) => {
+  await page.goto("/editor");
+  const fileChooserPromise = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import config" }).click();
+  await (await fileChooserPromise).setFiles({
+    name: "config",
+    mimeType: "text/plain",
+    buffer: Buffer.from("clipboard-write = ask\nclipboard-read = ask\nwindow-position-x = 0\n"),
+  });
+  await page.getByRole("dialog").getByRole("button", { name: "Replace with 3 settings" }).click();
+  await expect(page.getByRole("banner").getByText("3 configured", { exact: true })).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("banner").getByText("3 configured", { exact: true })).toBeVisible();
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.getByRole("button", { name: "Export Config" }).click(),
+  ]);
+  const exported = await readFile(await download.path(), "utf8");
+  expect(exported).toContain("clipboard-write = ask");
+  expect(exported).toContain("clipboard-read = ask");
+  expect(exported).toContain("window-position-x = 0");
+});
+
+test("looking around the editor without changing anything configures nothing", async ({ page }) => {
+  await page.goto("/editor");
+  await page.getByRole("button", { name: "Window", exact: true }).click();
+  // The choice already selected: clicking it is not a change.
+  await page.locator("#option-window-decoration").getByRole("radio", { name: "Auto", exact: true }).click();
+  await page.getByRole("button", { name: "Fonts", exact: true }).click();
+  const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
+  await fontSize.fill("");
+  await fontSize.blur();
+  await expect(fontSize).toHaveValue("13");
+  await expect(page.getByRole("banner").getByText(/configured/)).toHaveCount(0);
 });
 
 test("a user can pick short choices from a segmented control and sees each default", async ({
@@ -889,7 +926,7 @@ test("a user can pick short choices from a segmented control and sees each defau
   await page.keyboard.press("ArrowRight");
 
   await expect(choices.getByRole("radio", { name: "None" })).toBeChecked();
-  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(row.getByText("Configured", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Reset Window Decoration to default" }).click();
   await expect(choices.getByRole("radio", { name: "Auto" })).toBeChecked();
 });
@@ -908,7 +945,7 @@ test("a user can pick a built-in theme in the Theme row and reset it", async ({ 
   await expect(row.getByRole("combobox", { name: /Color Theme/ })).toHaveText(/Dracula/);
   // The control is named by its label and its value, so a screen reader hears which theme is set.
   await expect(row.getByRole("combobox")).toHaveAccessibleName("Color Theme Dracula");
-  await expect(row.getByText("Modified", { exact: true })).toBeVisible();
+  await expect(row.getByText("Configured", { exact: true })).toBeVisible();
   await row.getByRole("button", { name: "Reset Color Theme to default" }).click();
   await expect(row.getByRole("combobox", { name: /Color Theme/ })).toHaveText(/None \(Ghostty default\)/);
 });
@@ -962,7 +999,7 @@ test("a user can undo and redo editor changes", async ({ page }) => {
   await page.goto("/editor");
   const fontSize = page.locator('#option-font-size input[type="number"]');
   await fontSize.fill("16");
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(fontSize).toHaveValue("13");
@@ -1032,11 +1069,11 @@ test("a user can undo a typing burst in a single step", async ({ page }) => {
   await page.goto("/editor");
   const fontStyle = page.locator("#option-font-style input");
   await fontStyle.pressSequentially("Heavy", { delay: 20 });
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
 
   await page.getByRole("button", { name: "Undo" }).click();
   await expect(fontStyle).toHaveValue("");
-  await expect(page.getByRole("banner").getByText("1 modified", { exact: true })).not.toBeVisible();
+  await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).not.toBeVisible();
   await expect(page.getByText("Undid change (no settings).")).toBeAttached();
 
   await page.getByRole("button", { name: "Redo" }).click();

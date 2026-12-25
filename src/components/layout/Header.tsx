@@ -336,7 +336,7 @@ export function Header() {
             {modifiedCount > 0 && (
               <span className="mr-1 hidden h-7 items-center gap-1.5 rounded-full bg-accent px-2.5 text-xs font-medium text-accent-foreground sm:inline-flex">
                 <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                {modifiedCount} modified
+                {modifiedCount} configured
               </span>
             )}
 

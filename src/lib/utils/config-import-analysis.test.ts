@@ -181,16 +181,16 @@ future-option-2 = retained
     expect(analysis.summary.skippedLineCount).toBe(10);
   });
 
-  it('keeps explicit reset/default intent meaningful when the stored diff is empty', () => {
+  it('keeps resets meaningful when they leave nothing set', () => {
     const analysis = analyzeGhosttyConfig(`
-font-size = 13
+font-size =
 cursor-style =
 `);
 
-    expect(analysis.candidateConfig).toEqual({ 'font-size': 13 });
+    expect(analysis.candidateConfig).toEqual({});
     expect(analysis.normalizedConfig).toEqual({});
     expect(analysis.instructions.map((instruction) => instruction.disposition)).toEqual([
-      'retained',
+      'reset',
       'reset',
     ]);
     expect(analysis.summary.resultingSettingCount).toBe(0);

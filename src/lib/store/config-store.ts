@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { useState, useEffect } from "react";
 import type { ConfigValues } from "@/lib/schema/types";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
-import { getDefaultValue } from "@/lib/utils/config-options";
+import { getConfigOption, getDefaultValue } from "@/lib/utils/config-options";
 import {
   configValuesEqual,
   createConfigValues,
@@ -17,7 +17,7 @@ import { useHistoryStore } from "@/lib/store/history-store";
 export type { ConfigValues };
 
 interface ConfigStore {
-  // Current config values (user-modified values only)
+  // Explicitly set values only. A key stays until it is reset, even when its value is Ghostty's default.
   config: ConfigValues;
   
   // Current applied theme name (for export comment)
@@ -51,6 +51,7 @@ interface ConfigStore {
 
   // Computed helpers
   getValue: (key: string) => unknown;
+  /** Whether the option is explicitly set, whatever its value. */
   isModified: (key: string) => boolean;
   getDiff: () => ConfigValues;
   exportConfig: () => string;
@@ -75,6 +76,12 @@ export const useConfigStore = create<ConfigStore>()(
 
       setValue: (key: string, value: unknown) => {
         const { config, appliedTheme } = get();
+        // An unset option's control shows the default. Picking what it already shows (the selected
+        // segment or icon, a stepper at its limit) changes nothing, so it must not set the option.
+        // Unless the default varies (`defaultText`): then the shown value may not be this user's default.
+        const option = getConfigOption(key);
+        if (!(key in config) && value === option?.default && !option?.defaultText) return;
+
         const newConfig = normalizeConfigValues({ ...config, [key]: value });
         if (!recordIfChanged(config, newConfig, key)) return;
 
@@ -242,6 +249,7 @@ export const useHasHydrated = () => {
   return hydrated;
 };
 
+/** Whether the option is explicitly set. A value equal to Ghostty's default still counts. */
 export const useIsModified = (key: string) => {
   const hydrated = useHasHydrated();
   const isInConfig = useConfigStore((state) => key in state.config);

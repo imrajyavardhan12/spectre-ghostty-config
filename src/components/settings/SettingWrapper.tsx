@@ -41,7 +41,7 @@ interface SettingWrapperProps {
 
 /**
  * One setting as a row inside its group card. States never rely on color alone:
- * modified adds a word and a reset button, newer-than-target says "Needs x.y".
+ * configured adds a word and a reset button, newer-than-target says "Needs x.y".
  */
 export function SettingWrapper({
   id,
@@ -80,7 +80,7 @@ export function SettingWrapper({
             <>
               <Badge>
                 <span className="size-1.5 rounded-full bg-primary" aria-hidden="true" />
-                Modified
+                Configured
               </Badge>
               <TooltipProvider>
                 <Tooltip>
