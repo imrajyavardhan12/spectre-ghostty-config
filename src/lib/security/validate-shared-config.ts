@@ -18,7 +18,8 @@ import type { ConfigOption } from "@/lib/schema/types";
 import { allOptions } from "@/data/ghostty-options";
 import { validateConfigValue } from "@/lib/utils/config-validation";
 import { resolveRenamedKey } from "@/lib/utils/config-options";
-import { repairSavedValue } from "@/lib/utils/saved-values";
+import { findKeybindDelimiter } from "@/lib/utils/keybind-validation";
+import { repairSavedKeybind, repairSavedValue } from "@/lib/utils/saved-values";
 import { containsUnsafeValueCharacters } from "@/lib/security/config-value-safety";
 
 /** Hard caps applied during validation. Generous enough for any realistic
@@ -86,7 +87,7 @@ function validateValueForOption(
     case "keybind":
       return validateStringArray(rawValue, (entry) =>
         validateKeybindEntry(entry)
-      );
+      )?.map(repairSavedKeybind) ?? null;
 
     case "duration":
       return validateValueUsingEditorRules(option, rawValue);
@@ -195,7 +196,8 @@ function validateKeybindEntry(entry: string): boolean {
   // needs to reject values that are not plausibly keybind-shaped. This avoids
   // dropping future Ghostty actions or older shared links with action names
   // Spectre does not know yet.
-  const eq = entry.indexOf("=");
+  // Binding the = key itself (`==new_tab`) puts an = first.
+  const eq = findKeybindDelimiter(entry);
   return eq > 0 && eq !== entry.length - 1;
 }
 

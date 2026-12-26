@@ -1,6 +1,9 @@
 // Keybind validation for Ghostty configuration
 // Based on: https://ghostty.org/docs/config/keybind/reference
 
+import { canonicalKey, TRIGGER_FLAGS } from "@/lib/utils/ghostty-keys";
+import { parseZigDecimalInteger, readZigFloat } from "@/lib/utils/zig-numbers";
+
 // Valid modifiers (with aliases)
 const VALID_MODIFIERS = new Set([
   "shift",
@@ -9,54 +12,10 @@ const VALID_MODIFIERS = new Set([
   "super", "cmd", "command",
 ]);
 
-// Trigger prefixes
-const TRIGGER_PREFIXES = new Set([
-  "all",
-  "global",
-  "unconsumed",
-  "performable",
-  "physical",
-]);
-
 // Special keybind values accepted by Ghostty in place of trigger=action.
 // Source: Ghostty Config.zig documents `keybind=clear` to clear all keybindings.
 const SPECIAL_KEYBIND_VALUES = new Set(["clear"]);
 
-// Common function/special keys (from W3C spec)
-const SPECIAL_KEYS = new Set([
-  // Function keys
-  "f1", "f2", "f3", "f4", "f5", "f6", "f7", "f8", "f9", "f10", "f11", "f12",
-  "f13", "f14", "f15", "f16", "f17", "f18", "f19", "f20", "f21", "f22", "f23", "f24",
-  // Navigation
-  "up", "down", "left", "right",
-  "home", "end", "page_up", "page_down", "pageup", "pagedown",
-  // Editing
-  "insert", "delete", "backspace", "tab", "enter", "return", "escape", "esc",
-  // Whitespace
-  "space",
-  // Numpad
-  "numpad0", "numpad1", "numpad2", "numpad3", "numpad4",
-  "numpad5", "numpad6", "numpad7", "numpad8", "numpad9",
-  "numpad_add", "numpad_subtract", "numpad_multiply", "numpad_divide",
-  "numpad_decimal", "numpad_enter", "numpad_equal",
-  // Media keys
-  "audio_mute", "audio_volume_down", "audio_volume_up",
-  "media_play_pause", "media_stop", "media_next", "media_prev",
-  // Misc
-  "print_screen", "scroll_lock", "pause", "caps_lock", "num_lock",
-  "context_menu", "grave_accent", "backquote",
-  // Brackets and symbols
-  "bracket_left", "bracket_right", "backslash", "semicolon",
-  "quote", "comma", "period", "slash", "minus", "equal",
-]);
-
-// Physical key codes in Ghostty's snake case (key_a) or W3C camel case
-// (KeyA). Ghostty matches key names case-sensitively (Binding.zig
-// Trigger.parse), so `keya` and `KEYA` are rejected.
-const PHYSICAL_KEY_PATTERN = /^(key_[a-z]|digit_[0-9]|numpad_[0-9]|arrow_(up|down|left|right))$/;
-const W3C_PHYSICAL_KEY_PATTERN = /^(Key[A-Z]|Digit[0-9]|Numpad[0-9]|Arrow(Up|Down|Left|Right))$/;
-
-// Action categories for grouping in the UI
 export type ActionCategory =
   | "basic"
   | "clipboard"
@@ -78,10 +37,16 @@ export interface KeybindAction {
   paramRequired?: boolean; // Defaults to true when hasParam is true
   paramDesc?: string;
   paramOptions?: string[]; // For actions with fixed param options
+  /** Other spellings of the options that Ghostty reads. */
+  paramAliases?: string[];
+  /** For parameters Ghostty reads as a number, or as a direction and a number. */
+  paramType?: "float" | "i16" | "isize" | "usize" | "resize";
   platform?: "macos" | "linux";
   deprecated?: boolean;
   deprecatedMessage?: string;
 }
+
+const WRITE_FILE_OPTIONS = ["copy", "paste", "open"].flatMap((action) => [action, `${action},html`, `${action},vt`]);
 
 // All valid keybind actions with descriptions from official docs
 // Source: https://ghostty.org/docs/config/keybind/reference
@@ -113,8 +78,8 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     category: "clipboard",
     hasParam: true,
     paramRequired: false,
-    paramDesc: "Format (optional): mixed (default), text, html, vt",
-    paramOptions: ["mixed", "text", "html", "vt"]
+    paramDesc: "Format (optional): mixed (default), plain, html, vt",
+    paramOptions: ["mixed", "plain", "html", "vt"]
   },
   {
     action: "paste_from_clipboard",
@@ -147,14 +112,16 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Increase font size by specified points",
     category: "font",
     hasParam: true,
-    paramDesc: "Amount in points (e.g., 1 or 1.5)"
+    paramDesc: "Amount in points (e.g., 1 or 1.5)",
+    paramType: "float"
   },
   {
     action: "decrease_font_size",
     description: "Decrease font size by specified points",
     category: "font",
     hasParam: true,
-    paramDesc: "Amount in points (e.g., 1 or 1.5)"
+    paramDesc: "Amount in points (e.g., 1 or 1.5)",
+    paramType: "float"
   },
   {
     action: "reset_font_size",
@@ -167,7 +134,8 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Set font size to a specific value in points",
     category: "font",
     hasParam: true,
-    paramDesc: "Font size in points (e.g., 14)"
+    paramDesc: "Font size in points (e.g., 14)",
+    paramType: "float"
   },
 
   // === Scroll ===
@@ -206,21 +174,65 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Scroll by a fraction of a page (positive=down, negative=up)",
     category: "scroll",
     hasParam: true,
-    paramDesc: "Fraction (e.g., 0.5 or -0.5)"
+    paramDesc: "Fraction (e.g., 0.5 or -0.5)",
+    paramType: "float"
   },
   {
     action: "scroll_page_lines",
     description: "Scroll by a number of lines (positive=down, negative=up)",
     category: "scroll",
     hasParam: true,
-    paramDesc: "Number of lines (e.g., 3 or -3)"
+    paramDesc: "Number of lines (e.g., 3 or -3)",
+    paramType: "i16"
   },
   {
     action: "jump_to_prompt",
     description: "Jump forward/back by prompts (requires shell integration)",
     category: "scroll",
     hasParam: true,
-    paramDesc: "Number (positive=forward, negative=back)"
+    paramDesc: "Number (positive=forward, negative=back)",
+    paramType: "i16"
+  },
+  {
+    action: "scroll_to_row",
+    description: "Scroll to an absolute row; 0 is the first",
+    category: "scroll",
+    hasParam: true,
+    paramDesc: "Row number (e.g., 0)",
+    paramType: "usize"
+  },
+  {
+    action: "start_search",
+    description: "Open the search bar",
+    category: "scroll",
+    hasParam: false
+  },
+  {
+    action: "search_selection",
+    description: "Search for the selected text",
+    category: "scroll",
+    hasParam: false
+  },
+  {
+    action: "search",
+    description: "Search for a text; an empty text cancels the search",
+    category: "scroll",
+    hasParam: true,
+    paramDesc: "Text to search for"
+  },
+  {
+    action: "navigate_search",
+    description: "Go to the next or previous search result",
+    category: "scroll",
+    hasParam: true,
+    paramDesc: "Direction",
+    paramOptions: ["next", "previous"]
+  },
+  {
+    action: "end_search",
+    description: "End the search and close the search bar",
+    category: "scroll",
+    hasParam: false
   },
 
   // === Selection ===
@@ -269,20 +281,35 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Go to a specific tab by index (1-based)",
     category: "tab",
     hasParam: true,
-    paramDesc: "Tab index (e.g., 1, 2, 3)"
+    paramDesc: "Tab index (e.g., 1, 2, 3)",
+    paramType: "usize"
   },
   {
     action: "move_tab",
     description: "Move current tab by relative offset (wraps around)",
     category: "tab",
     hasParam: true,
-    paramDesc: "Offset (e.g., 1 or -1)"
+    paramDesc: "Offset (e.g., 1 or -1)",
+    paramType: "isize"
   },
   {
     action: "move_tab_to_new_window",
     description: "Move the current tab to a new window (1.4.0+)",
     category: "tab",
     hasParam: false
+  },
+  {
+    action: "prompt_tab_title",
+    description: "Change the title of the current tab in a prompt",
+    category: "tab",
+    hasParam: false
+  },
+  {
+    action: "set_tab_title",
+    description: "Set the title of the current tab; an empty title clears the override",
+    category: "tab",
+    hasParam: true,
+    paramDesc: "Tab title"
   },
   {
     action: "toggle_tab_overview",
@@ -297,8 +324,8 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     category: "tab",
     hasParam: true,
     paramRequired: false,
-    paramDesc: "Optional: 'right' to close all tabs to the right",
-    paramOptions: ["right"]
+    paramDesc: "Which tabs (optional): this (default), other, right",
+    paramOptions: ["this", "other", "right"]
   },
 
   // === Split ===
@@ -307,6 +334,7 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Create a new split in the specified direction",
     category: "split",
     hasParam: true,
+    paramRequired: false,
     paramDesc: "Direction",
     paramOptions: ["right", "down", "left", "up", "auto"]
   },
@@ -316,7 +344,8 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     category: "split",
     hasParam: true,
     paramDesc: "Direction",
-    paramOptions: ["right", "down", "left", "up", "previous", "next"]
+    paramOptions: ["right", "down", "left", "up", "previous", "next"],
+    paramAliases: ["top", "bottom"]
   },
   {
     action: "toggle_split_zoom",
@@ -329,7 +358,8 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Resize the current split in direction by pixels",
     category: "split",
     hasParam: true,
-    paramDesc: "direction,pixels (e.g., up,10)"
+    paramDesc: "direction,pixels (e.g., up,10)",
+    paramType: "resize"
   },
   {
     action: "equalize_splits",
@@ -420,6 +450,13 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     platform: "linux"
   },
   {
+    action: "set_surface_title",
+    description: "Set the title of the focused terminal; an empty title clears it",
+    category: "window",
+    hasParam: true,
+    paramDesc: "Terminal title"
+  },
+  {
     action: "prompt_window_title",
     description: "Change the window title via popup prompt; it overrides the terminal's title (Linux, 1.4.0+)",
     category: "window",
@@ -431,7 +468,6 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     description: "Set the title of the focused window; an empty title clears the override (Linux, 1.4.0+)",
     category: "window",
     hasParam: true,
-    paramRequired: false,
     paramDesc: "Window title",
     platform: "linux"
   },
@@ -534,6 +570,12 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     hasParam: false
   },
   {
+    action: "toggle_readonly",
+    description: "Turn read-only mode on or off, which keeps input from reaching the terminal",
+    category: "system",
+    hasParam: false
+  },
+  {
     action: "activate_key_table",
     description: "Activate a named key table for modal keybinding (1.3.0+)",
     category: "system",
@@ -589,41 +631,41 @@ export const KEYBIND_ACTIONS: KeybindAction[] = [
     paramDesc: "Text to send"
   },
   {
-    action: "cursor_key",
-    description: "Send data based on cursor key mode",
-    category: "text",
-    hasParam: true,
-    paramDesc: "Mode",
-    paramOptions: ["application", "normal"]
-  },
-  {
     action: "write_scrollback_file",
     description: "Write entire scrollback to a temp file",
     category: "text",
     hasParam: true,
-    paramDesc: "Action",
-    paramOptions: ["copy", "paste", "open"]
+    paramDesc: "Action, with an optional format",
+    paramOptions: WRITE_FILE_OPTIONS,
+    paramAliases: ["copy,plain", "paste,plain", "open,plain"]
   },
   {
     action: "write_screen_file",
     description: "Write screen contents to a temp file",
     category: "text",
     hasParam: true,
-    paramDesc: "Action",
-    paramOptions: ["copy", "paste", "open"]
+    paramDesc: "Action, with an optional format",
+    paramOptions: WRITE_FILE_OPTIONS,
+    paramAliases: ["copy,plain", "paste,plain", "open,plain"]
   },
   {
     action: "write_selection_file",
     description: "Write selected text to a temp file",
     category: "text",
     hasParam: true,
-    paramDesc: "Action",
-    paramOptions: ["copy", "paste", "open"]
+    paramDesc: "Action, with an optional format",
+    paramOptions: WRITE_FILE_OPTIONS,
+    paramAliases: ["copy,plain", "paste,plain", "open,plain"]
   },
 ];
 
 // Build a set of action names for quick lookup
-const ACTION_NAMES = new Set(KEYBIND_ACTIONS.map(a => a.action));
+/** Actions Ghostty reads that the picker leaves out: crash exists to test Ghostty's crash reports. */
+const UNLISTED_ACTIONS: KeybindAction[] = [
+  { action: "crash", description: "Crash Ghostty", category: "system", hasParam: true, paramDesc: "Thread", paramOptions: ["main", "io", "render"] },
+];
+
+const ACTIONS_BY_NAME = new Map([...KEYBIND_ACTIONS, ...UNLISTED_ACTIONS].map((action) => [action.action, action]));
 
 export interface ValidationResult {
   valid: boolean;
@@ -646,102 +688,80 @@ export interface ActionValidation {
   param?: string;
 }
 
-export function validateTrigger(trigger: string): TriggerValidation {
+const MODIFIER_ALIASES: Record<string, string> = { control: "ctrl", opt: "alt", option: "alt", cmd: "super", command: "super" };
+
+/** Ghostty's names for keys that people, and Spectre up to 0.7.3, write differently. */
+const KEY_NAME_CORRECTIONS: Record<string, string> = {
+  esc: "escape",
+  return: "enter",
+  pageup: "page_up",
+  pagedown: "page_down",
+  equals: "equal",
+  grave: "backquote",
+  audio_mute: "audio_volume_mute",
+  media_next: "media_track_next",
+  media_prev: "media_track_previous",
+};
+
+/** Why Ghostty can't read this part of a trigger as a key. */
+function describeInvalidKey(part: string): string {
+  if (part !== part.trim()) return "Remove the spaces: Ghostty reads them as part of the key name";
+  const colon = part.indexOf(":");
+  if (colon > 0) {
+    const prefix = part.slice(0, colon);
+    if (prefix === "physical") return `Invalid key: "${part}". Use a physical key name, such as key_a or digit_1`;
+    if (TRIGGER_FLAGS.has(prefix)) return `The "${prefix}:" prefix must come first`;
+    if (TRIGGER_FLAGS.has(prefix.toLowerCase())) return `Prefixes are case-sensitive: use "${prefix.toLowerCase()}"`;
+    return `Invalid prefix: "${prefix}". Valid prefixes: ${Array.from(TRIGGER_FLAGS).join(", ")}`;
+  }
+  const lowercase = part.toLowerCase();
+  if (Object.hasOwn(KEY_NAME_CORRECTIONS, lowercase)) return `Invalid key: "${part}". Use "${KEY_NAME_CORRECTIONS[lowercase]}"`;
+  const hint = canonicalKey(lowercase) !== null ? ` (key names are case-sensitive: use "${lowercase}")` : "";
+  return `Invalid key: "${part}"${hint}`;
+}
+
+/** Reads one trigger the way Ghostty does. Only the first one in a sequence can have prefixes. */
+export function validateTrigger(trigger: string, allowPrefixes = true): TriggerValidation {
   const result: TriggerValidation = {
     valid: true,
     prefixes: [],
     modifiers: [],
     key: "",
   };
+  const fail = (error: string): TriggerValidation => ({ ...result, valid: false, error });
 
-  if (!trigger || trigger.trim() === "") {
-    return { ...result, valid: false, error: "Trigger cannot be empty" };
+  let rest = trigger;
+  while (allowPrefixes) {
+    const colon = rest.indexOf(":");
+    const prefix = rest.slice(0, Math.max(colon, 0));
+    if (!TRIGGER_FLAGS.has(prefix)) break;
+    if (result.prefixes.includes(prefix)) return fail(`Duplicate prefix: "${prefix}"`);
+    result.prefixes.push(prefix);
+    rest = rest.slice(colon + 1);
   }
+  if (rest === "") return fail("Trigger cannot be empty");
 
-  // Split by + while preserving internal empty parts: Ghostty uses an empty
-  // part to represent the literal + key (for example, ctrl++).
-  // Ghostty matches prefixes, modifiers, and key names case-sensitively.
-  const parts = trigger.split("+").map((part) => part.trim());
+  // An empty part before the end is the literal plus key, as in `ctrl++`.
+  const parts = rest.split("+");
   if (parts[parts.length - 1] === "") parts.pop();
 
-  if (parts.length === 0) {
-    return { ...result, valid: false, error: "Invalid trigger format" };
-  }
-
-  // Handle prefixes in the first part if they contain ":"
-  const firstPart = parts[0];
-  if (firstPart.includes(":")) {
-    const prefixParts = firstPart.split(":");
-    // All but the last are prefixes
-    for (let i = 0; i < prefixParts.length - 1; i++) {
-      const prefix = prefixParts[i].trim();
-      if (!prefix) {
-        return { ...result, valid: false, error: "Prefix cannot be empty" };
-      }
-      if (!TRIGGER_PREFIXES.has(prefix) && TRIGGER_PREFIXES.has(prefix.toLowerCase())) {
-        return { ...result, valid: false, error: `Prefixes are case-sensitive: use "${prefix.toLowerCase()}"` };
-      }
-      if (!TRIGGER_PREFIXES.has(prefix)) {
-        return { ...result, valid: false, error: `Invalid prefix: "${prefix}". Valid prefixes: ${Array.from(TRIGGER_PREFIXES).join(", ")}` };
-      }
-      if (result.prefixes.includes(prefix)) {
-        return { ...result, valid: false, error: `Duplicate prefix: "${prefix}"` };
-      }
-      result.prefixes.push(prefix);
-    }
-    // Replace first part with the last segment (the actual key/modifier).
-    // A trailing + is the literal plus key; other empty trigger segments fail.
-    const triggerPart = prefixParts[prefixParts.length - 1].trim();
-    if (!triggerPart && !trigger.trim().endsWith("+")) {
-      return { ...result, valid: false, error: "Trigger cannot be empty" };
-    }
-    parts[0] = triggerPart;
-  }
-
-  // Track modifiers we've seen to detect duplicates
-  const seenModifiers = new Set<string>();
   let keyFound = false;
-
-  for (const rawPart of parts) {
-    const part = rawPart === "" ? "+" : rawPart;
-
-    // Check if it's a modifier
+  for (const part of parts) {
     if (VALID_MODIFIERS.has(part)) {
-      // Normalize alias
-      let normalizedMod = part;
-      if (part === "control") normalizedMod = "ctrl";
-      if (part === "opt" || part === "option") normalizedMod = "alt";
-      if (part === "cmd" || part === "command") normalizedMod = "super";
-
-      if (seenModifiers.has(normalizedMod)) {
-        return { ...result, valid: false, error: `Duplicate modifier: "${part}"` };
-      }
-      seenModifiers.add(normalizedMod);
-      result.modifiers.push(normalizedMod);
-    } else if (VALID_MODIFIERS.has(part.toLowerCase())) {
-      return { ...result, valid: false, error: `Modifiers are case-sensitive: use "${part.toLowerCase()}"` };
-    } else {
-      // It's the key
-      if (keyFound) {
-        return { ...result, valid: false, error: "Only one key is allowed per trigger (multiple keys found)" };
-      }
-
-      // Validate the key
-      if (!isValidKey(part)) {
-        const hint = isValidKey(part.toLowerCase()) ? ` (key names are case-sensitive: use "${part.toLowerCase()}")` : "";
-        return { ...result, valid: false, error: `Invalid key: "${part}"${hint}` };
-      }
-
-      result.key = part;
-      keyFound = true;
+      const modifier = MODIFIER_ALIASES[part] ?? part;
+      if (result.modifiers.includes(modifier)) return fail(`Duplicate modifier: "${part}"`);
+      result.modifiers.push(modifier);
+      continue;
     }
+    if (VALID_MODIFIERS.has(part.toLowerCase())) return fail(`Modifiers are case-sensitive: use "${part.toLowerCase()}"`);
+    if (keyFound) return fail("Only one key is allowed per trigger (multiple keys found)");
+    if (canonicalKey(part) === null) return fail(describeInvalidKey(part));
+    result.key = part === "" ? "+" : part;
+    keyFound = true;
   }
 
-  if (!keyFound) {
-    return { ...result, valid: false, error: "No key specified in trigger" };
-  }
-
-  return result;
+  // Ghostty reads a trigger without a key, but no key press can ever match it.
+  return keyFound ? result : fail("No key specified in trigger");
 }
 
 // Validate trigger sequences (handles ">" separator like ctrl+x>2)
@@ -757,13 +777,13 @@ export function validateTriggerSequence(triggerSeq: string): TriggerSequenceVali
     sequences: [],
   };
 
-  if (!triggerSeq || triggerSeq.trim() === "") {
+  if (!triggerSeq) {
     return { valid: false, error: "Trigger cannot be empty", sequences: [] };
   }
 
   // Split by > to get individual triggers in the sequence. Empty parts are
   // invalid rather than silently disappearing (a>>b, >a, and a>).
-  const triggerParts = triggerSeq.split(">").map((trigger) => trigger.trim());
+  const triggerParts = triggerSeq.split(">");
 
   if (triggerParts.some((trigger) => trigger === "")) {
     const emptyIndex = triggerParts.findIndex((trigger) => trigger === "");
@@ -780,12 +800,12 @@ export function validateTriggerSequence(triggerSeq: string): TriggerSequenceVali
 
   for (let i = 0; i < triggerParts.length; i++) {
     const triggerPart = triggerParts[i];
-    const validation = validateTrigger(triggerPart);
+    const validation = validateTrigger(triggerPart, i === 0);
     result.sequences.push(validation);
 
     if (!validation.valid) {
       result.valid = false;
-      result.error = `Sequence part ${i + 1}: ${validation.error}`;
+      result.error = triggerParts.length > 1 ? `Sequence part ${i + 1}: ${validation.error}` : validation.error;
       break;
     }
   }
@@ -807,42 +827,26 @@ export function validateTriggerSequence(triggerSeq: string): TriggerSequenceVali
   return result;
 }
 
-/** W3C camel-case codes (`PageUp`, `F5`) to Ghostty's snake case names. */
-function w3cToSnake(code: string): string {
-  if (/^F\d+$/.test(code)) return code.toLowerCase();
-  return code
-    .replace(/([a-z])([A-Z0-9])/g, "$1_$2")
-    .replace(/([0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase();
-}
+const INTEGER_PARAMETERS: Record<"i16" | "isize" | "usize", [min: bigint, max: bigint]> = {
+  i16: [BigInt(-32768), BigInt(32767)],
+  isize: [-(BigInt(1) << BigInt(63)), (BigInt(1) << BigInt(63)) - BigInt(1)],
+  usize: [BigInt(0), (BigInt(1) << BigInt(64)) - BigInt(1)],
+};
+const RESIZE_DIRECTIONS = ["up", "down", "left", "right"];
 
-function isValidKey(key: string): boolean {
-  // Key names are lowercase snake case; matching is case-sensitive.
-  if (SPECIAL_KEYS.has(key)) {
-    return true;
+/** What is wrong with a parameter Ghostty reads as a number, or null when it can read it. */
+function numberParameterError(type: NonNullable<KeybindAction["paramType"]>, parameter: string): string | null {
+  if (type === "float") return readZigFloat(parameter) ? null : "must be a number";
+  if (type === "resize") {
+    const [direction, amount, ...others] = parameter.split(",");
+    const pixels = parseZigDecimalInteger(amount ?? "");
+    const readable = others.length === 0 && RESIZE_DIRECTIONS.includes(direction) && pixels !== null;
+    return readable && pixels >= BigInt(0) && pixels <= BigInt(65535) ? null : "must be a direction and a number of pixels, such as up,10";
   }
-
-  if (PHYSICAL_KEY_PATTERN.test(key) || W3C_PHYSICAL_KEY_PATTERN.test(key)) {
-    return true;
-  }
-
-  // W3C camel-case codes for named keys, such as Enter or PageUp.
-  if (/^([A-Z][a-z0-9]+)+$/.test(key) && SPECIAL_KEYS.has(w3cToSnake(key))) {
-    return true;
-  }
-
-  // Any single Unicode codepoint (matched case-insensitively by Ghostty).
-  if (Array.from(key).length === 1) {
-    return true;
-  }
-
-  // Allow some common key names that might not be in our list
-  const commonKeys = ["plus", "minus", "equal", "equals", "apostrophe", "grave"];
-  if (commonKeys.includes(key)) {
-    return true;
-  }
-
-  return false;
+  const value = parseZigDecimalInteger(parameter);
+  const [min, max] = INTEGER_PARAMETERS[type];
+  if (value !== null && value >= min && value <= max) return null;
+  return type === "usize" ? "must be a whole number, 0 or more" : `must be a whole number${type === "i16" ? ` from ${min} to ${max}` : ""}`;
 }
 
 export function validateAction(actionStr: string): ActionValidation {
@@ -860,14 +864,22 @@ export function validateAction(actionStr: string): ActionValidation {
 
   if (colonIndex === -1) {
     // No parameter
-    result.action = actionStr.trim();
+    result.action = actionStr;
   } else {
-    result.action = actionStr.slice(0, colonIndex).trim();
+    result.action = actionStr.slice(0, colonIndex);
     result.param = actionStr.slice(colonIndex + 1);
   }
 
+  if (result.action !== result.action.trim()) {
+    return { ...result, valid: false, error: "Remove the spaces around the action: Ghostty reads them as part of its name" };
+  }
+
+  if (result.action === "cursor_key") {
+    return { ...result, valid: false, error: "Ghostty can't read cursor_key from a config" };
+  }
+
   // Ghostty matches action names exactly (Binding.zig Action.parse).
-  if (!ACTION_NAMES.has(result.action) && ACTION_NAMES.has(result.action.toLowerCase())) {
+  if (!ACTIONS_BY_NAME.has(result.action) && ACTIONS_BY_NAME.has(result.action.toLowerCase())) {
     return {
       ...result,
       valid: false,
@@ -876,7 +888,7 @@ export function validateAction(actionStr: string): ActionValidation {
   }
 
   // Check if action exists
-  if (!ACTION_NAMES.has(result.action)) {
+  if (!ACTIONS_BY_NAME.has(result.action)) {
     return {
       ...result,
       valid: false,
@@ -884,7 +896,7 @@ export function validateAction(actionStr: string): ActionValidation {
     };
   }
 
-  const actionDef = KEYBIND_ACTIONS.find((action) => action.action === result.action)!;
+  const actionDef = ACTIONS_BY_NAME.get(result.action)!;
   const hasParameter = colonIndex !== -1;
   if (!actionDef.hasParam && hasParameter) {
     return {
@@ -909,7 +921,8 @@ export function validateAction(actionStr: string): ActionValidation {
     if (
       result.param !== undefined &&
       actionDef.paramOptions &&
-      !actionDef.paramOptions.includes(result.param)
+      !actionDef.paramOptions.includes(result.param) &&
+      !actionDef.paramAliases?.includes(result.param)
     ) {
       return {
         ...result,
@@ -917,6 +930,9 @@ export function validateAction(actionStr: string): ActionValidation {
         error: `Action "${result.action}" parameter must be one of: ${actionDef.paramOptions.join(", ")}`,
       };
     }
+
+    const numberError = actionDef.paramType && result.param !== undefined ? numberParameterError(actionDef.paramType, result.param) : null;
+    if (numberError) return { ...result, valid: false, error: `Action "${result.action}" parameter ${numberError}` };
   }
 
   return result;
@@ -1012,13 +1028,12 @@ export function validateKeybind(keybind: string): ValidationResult {
     return { valid: false, errors: ["Keybind cannot be empty"], warnings: [] };
   }
 
-  const trimmedKeybind = keybind.trim();
-  if (SPECIAL_KEYBIND_VALUES.has(trimmedKeybind)) {
+  if (SPECIAL_KEYBIND_VALUES.has(keybind)) {
     return result;
   }
 
-  const equalsIndex = findKeybindDelimiter(trimmedKeybind);
-  const tableBinding = parseKeyTableBinding(trimmedKeybind, equalsIndex);
+  const equalsIndex = findKeybindDelimiter(keybind);
+  const tableBinding = parseKeyTableBinding(keybind, equalsIndex);
 
   if (equalsIndex === -1) {
     if (tableBinding && tableBinding.binding === "") {
@@ -1032,8 +1047,9 @@ export function validateKeybind(keybind: string): ValidationResult {
     };
   }
 
-  const trigger = trimmedKeybind.slice(0, equalsIndex).trim();
-  const action = trimmedKeybind.slice(equalsIndex + 1).trim();
+  // Nothing is trimmed: an entry is exported as it is, in quotes if needed, and Ghostty reads the spaces inside them.
+  const trigger = keybind.slice(0, equalsIndex);
+  const action = keybind.slice(equalsIndex + 1);
 
   if (trigger === "chain") {
     addActionErrorsAndWarnings(result, action);
@@ -1055,7 +1071,7 @@ export function validateKeybind(keybind: string): ValidationResult {
       return result;
     }
 
-    addTriggerSequenceErrors(result, tableBinding.binding.trim());
+    addTriggerSequenceErrors(result, tableBinding.binding);
     addActionErrorsAndWarnings(result, action);
     return result;
   }
@@ -1064,6 +1080,20 @@ export function validateKeybind(keybind: string): ValidationResult {
   addActionErrorsAndWarnings(result, action);
 
   return result;
+}
+
+/** What is wrong with the trigger and the action of a new keybind, each from its own field. An empty field has no errors. */
+export function validateKeybindFields(trigger: string, action: string): { triggerErrors: string[]; actionErrors: string[] } {
+  // Any action completes the trigger, which may also start with a key table or be `chain`.
+  const keybind = `${trigger}=ignore`;
+  const actionError = action === "" ? undefined : validateAction(action).error;
+  let triggerErrors: string[] = [];
+  if (trigger !== "" && findKeybindDelimiter(keybind) !== trigger.length) {
+    triggerErrors = ["Enter only the keys here, and choose the action in the next field"];
+  } else if (trigger !== "") {
+    triggerErrors = validateKeybind(keybind).errors;
+  }
+  return { triggerErrors, actionErrors: actionError === undefined ? [] : [actionError] };
 }
 
 const FUTURE_ACTION_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;

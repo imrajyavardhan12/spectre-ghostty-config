@@ -11,9 +11,17 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Added
+
+- The keybind action picker lists the search actions, `scroll_to_row`, `toggle_readonly`, `prompt_tab_title`, `set_tab_title` and `set_surface_title`. Imports no longer call them unverified.
+
 ### Fixed
 
 - `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept. A saved value Ghostty can't read, such as `10%`, is cleared when it loads and skipped in a share link; Ghostty was already using its own default for it. Padding from an older preset, which Spectre stored as a number, still loads, and a share link that holds one no longer skips it.
+- Keybinds are checked the way Ghostty reads them. Imports no longer drop valid ones, such as `close_tab:other`, `new_split` without a direction, `copy_to_clipboard:plain`, `write_screen_file:copy,html`, `catch_all`, and keys like `copy`, `browser_back`, `kp_1` and `numpad_page_up`. Ones Ghostty rejects now show an error instead of passing: key names it doesn't have (`esc`, `return`, `pageup`), spaces around `+` and `=`, and parameters it can't read, such as `goto_tab:-1` or `resize_split:up`.
+- The action picker no longer offers `copy_to_clipboard:text`, `cursor_key`, or `set_window_title` without a title, which Ghostty rejects. A saved or shared `copy_to_clipboard:text` becomes `copy_to_clipboard:plain`.
+- A share link keeps a keybind on the `=` key (`==new_tab`), and the editor shows its key and action correctly.
+- The keybind editor shows what is wrong as text under the keybind, not only in a tooltip, and suggests the right key name for ones such as `esc`. A keybind with a key, spacing or parameter Ghostty rejects no longer counts as overriding another one.
 
 ## [0.7.3] - 2026-12-25
 

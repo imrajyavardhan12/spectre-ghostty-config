@@ -7,7 +7,7 @@ import {
   resolveRenamedKey,
 } from "@/lib/utils/config-options";
 import { normalizePaletteEntries } from "@/lib/utils/palette";
-import { repairSavedValue } from "@/lib/utils/saved-values";
+import { repairSavedKeybind, repairSavedValue } from "@/lib/utils/saved-values";
 
 export function createConfigValues(): ConfigValues {
   return Object.create(null) as ConfigValues;
@@ -26,7 +26,10 @@ function normalizeValue(key: string, value: unknown): unknown {
     return String(value);
   }
 
-  return Array.isArray(value) ? [...value] : repairSavedValue(option, value);
+  if (Array.isArray(value)) {
+    return option?.type === "keybind" ? value.map((entry) => (typeof entry === "string" ? repairSavedKeybind(entry) : entry)) : [...value];
+  }
+  return repairSavedValue(option, value);
 }
 
 function valuesEqual(a: unknown, b: unknown): boolean {

@@ -4,6 +4,7 @@ import {
   validateTriggerSequence,
   validateAction,
   validateKeybind,
+  validateKeybindFields,
   validateImportedKeybind,
   KEYBIND_ACTIONS,
   getActionSuggestions,
@@ -379,7 +380,8 @@ describe('keybind-validation', () => {
       const action = KEYBIND_ACTIONS.find(a => a.action === 'copy_to_clipboard');
       expect(action).toBeDefined();
       expect(action?.hasParam).toBe(true);
-      expect(action?.paramOptions).toContain('text');
+      expect(action?.paramOptions).toContain('plain');
+      expect(action?.paramOptions).not.toContain('text');
       expect(action?.paramOptions).toContain('html');
     });
 
@@ -438,7 +440,7 @@ describe('keybind case sensitivity (Ghostty Trigger.parse)', () => {
     ['CTRL+SHIFT+t=new_tab', 'Modifiers are case-sensitive: use "ctrl"'],
     ['Global:ctrl+a=new_tab', 'Prefixes are case-sensitive: use "global"'],
     ['ctrl+keya=new_tab', 'Invalid key: "keya"'],
-    ['ctrl+ENTER=new_tab', 'Invalid key: "ENTER" (key names are case-sensitive: use "enter")'],
+    ['ctrl+Up=new_tab', 'Invalid key: "Up" (key names are case-sensitive: use "up")'],
     ['ctrl+a=New_Tab', 'Action names are case-sensitive: use "new_tab"'],
   ])('rejects %s', (keybind, error) => {
     const result = validateKeybind(keybind);
@@ -456,11 +458,41 @@ describe('keybind case sensitivity (Ghostty Trigger.parse)', () => {
     'ctrl+PageUp=new_tab',
     'ctrl+F5=new_tab',
     'ctrl+enter=new_tab',
+    'ctrl+ENTER=new_tab',
     'ctrl+ö=new_tab',
     'super+shift+t=new_tab',
   ])('accepts %s', (keybind) => {
     expect(validateKeybind(keybind)).toEqual({ valid: true, errors: [], warnings: [] });
   });
+});
+
+describe('keybind errors say what to change', () => {
+  it.each([
+    ['ctrl + a=new_tab', 'Remove the spaces: Ghostty reads them as part of the key name'],
+    ['ctrl+a = new_tab', 'Remove the spaces: Ghostty reads them as part of the key name'],
+    ['ctrl+a= new_tab', 'Remove the spaces around the action'],
+    ['physical:a=new_tab', 'Use a physical key name, such as key_a'],
+    ['ctrl+esc=new_tab', 'Invalid key: "esc". Use "escape"'],
+    ['ctrl+Return=new_tab', 'Invalid key: "Return". Use "enter"'],
+    ['ctrl+a>unconsumed:b=new_tab', 'The "unconsumed:" prefix must come first'],
+    ['ctrl+a=goto_tab:-1', 'must be a whole number, 0 or more'],
+    ['ctrl+a=scroll_page_lines:99999', 'must be a whole number from -32768 to 32767'],
+    ['ctrl+a=set_font_size:big', 'must be a number'],
+    ['ctrl+a=resize_split:up', 'must be a direction and a number of pixels, such as up,10'],
+    ['ctrl+a=cursor_key:normal', "Ghostty can't read cursor_key from a config"],
+  ])('%s', (keybind, error) => {
+    expect(validateKeybind(keybind).errors.join(' ')).toContain(error);
+  });
+
+  it('names the part of a sequence, but only in a sequence', () => {
+    expect(validateKeybind('ctrl+a>ctrl+esc=new_tab').errors[0]).toMatch(/^Sequence part 2: Invalid key/);
+    expect(validateKeybind('ctrl+esc=new_tab').errors[0]).toMatch(/^Invalid key/);
+  });
+
+  it.each(['escape', 'enter', 'page_up', 'page_down', 'equal', 'backquote', 'audio_volume_mute', 'media_track_next', 'media_track_previous'])(
+    'suggests a key Ghostty has: %s',
+    (key) => expect(validateKeybind(`ctrl+${key}=new_tab`).valid).toBe(true)
+  );
 });
 
 describe('Ghostty 1.4.0 actions', () => {
@@ -482,5 +514,33 @@ describe('Ghostty 1.4.0 actions', () => {
 
   it('rejects a parameter on an action that takes none', () => {
     expect(validateAction('move_tab_to_new_window:1').valid).toBe(false);
+  });
+});
+
+describe('validateKeybindFields', () => {
+  it.each([
+    ['', '', [], []],
+    ['ctrl+a', '', [], []],
+    ['resize/ctrl+h', 'new_tab', [], []],
+    ['chain', 'new_tab', [], []],
+    ['=', 'new_tab', [], []],
+    ['ctrl+a', 'resize_split:up', [], [expect.stringContaining('a direction and a number of pixels')]],
+    ['ctrl+a', '=new_tab', [], ['Unknown action: "=new_tab"']],
+    ['ctrl+a=new_tab', 'new_tab', [expect.stringContaining('Enter only the keys here')], []],
+    ['ctrl+a=text:hello', 'new_tab', [expect.stringContaining('Enter only the keys here')], []],
+  ])('trigger %j, action %j', (trigger, action, triggerErrors, actionErrors) => {
+    expect(validateKeybindFields(trigger, action)).toEqual({ triggerErrors, actionErrors });
+  });
+
+  it('allows exactly the fields that make a valid keybind', () => {
+    const triggers = ['ctrl+a', ' ctrl+a', 'ctrl+ ', 'a=', '=', '+', 'ctrl', 'global:/', 'chain', 'all:chain', 'x/a', 'x/', 'a>b', 'a>', 'esc'];
+    const actions = ['new_tab', 'new_tab ', ' new_tab', 'text:a=b', 'text:', 'goto_tab:x', 'nope'];
+    for (const trigger of triggers) {
+      for (const action of actions) {
+        const { triggerErrors, actionErrors } = validateKeybindFields(trigger, action);
+        const keybind = `${trigger}=${action}`;
+        expect([keybind, triggerErrors.length + actionErrors.length === 0]).toEqual([keybind, validateKeybind(keybind).valid]);
+      }
+    }
   });
 });

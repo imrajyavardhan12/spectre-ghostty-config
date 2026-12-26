@@ -210,3 +210,12 @@ describe("whitespace and quotes survive an export", () => {
     expect(imported(exportGhosttyConfig({ [key]: value })).config).toEqual({ [key]: value });
   });
 });
+
+describe("keybinds saved by an earlier version", () => {
+  it("reads the plain format under the name the picker used to give it", () => {
+    const saved = { keybind: ["ctrl+c=copy_to_clipboard:text", "ctrl+x=text:copy_to_clipboard:text", "ctrl+y=text:a=copy_to_clipboard:text", "==new_tab"] };
+    const repaired = { keybind: ["ctrl+c=copy_to_clipboard:plain", "ctrl+x=text:copy_to_clipboard:text", "ctrl+y=text:a=copy_to_clipboard:text", "==new_tab"] };
+    expect({ ...normalizeConfigValues(saved) }).toEqual(repaired);
+    expect(validateSharedConfig(saved)).toMatchObject({ config: repaired, dropped: [] });
+  });
+});

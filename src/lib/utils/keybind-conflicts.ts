@@ -5,7 +5,8 @@
 // - Ghostty v1.3.1 src/config/Config.zig (Keybinds.parseCLI) and
 //   src/input/Binding.zig (Parser, Trigger.parse, Set.parseAndPut)
 
-import { findKeybindDelimiter } from "@/lib/utils/keybind-validation";
+import { canonicalKey, TRIGGER_FLAGS } from "@/lib/utils/ghostty-keys";
+import { findKeybindDelimiter, validateImportedKeybind } from "@/lib/utils/keybind-validation";
 import type { GhosttyDefaultKeybind } from "@/lib/utils/ghostty-default-keybinds-extract";
 import { GHOSTTY_ACTION_DEFAULT_PARAMS } from "@/data/ghostty-default-keybinds";
 
@@ -33,10 +34,6 @@ export interface KeybindConflict {
   byRow: number;
 }
 
-// Trigger flags Ghostty strips before parsing the trigger. `physical:` is not
-// a flag in 1.3; it only survives as part of 1.1.x key names below.
-const TRIGGER_FLAGS = new Set(["all", "global", "unconsumed", "performable"]);
-
 const MODIFIERS: Record<string, string> = {
   shift: "shift",
   ctrl: "ctrl",
@@ -48,77 +45,6 @@ const MODIFIERS: Record<string, string> = {
   cmd: "super",
   command: "super",
 };
-
-// Ghostty 1.1.x key names still accepted by 1.3 (Binding.zig
-// `backwards_compatible_keys`), mapped to the key they now resolve to.
-const LEGACY_KEYS: Record<string, string> = (() => {
-  const map: Record<string, string> = {
-    plus: "u:+",
-    apostrophe: "u:'",
-    grave_accent: "p:backquote",
-    left_bracket: "p:bracket_left",
-    right_bracket: "p:bracket_right",
-    "physical:apostrophe": "p:quote",
-    "physical:grave_accent": "p:backquote",
-    "physical:left_bracket": "p:bracket_left",
-    "physical:right_bracket": "p:bracket_right",
-  };
-  const digits = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
-  digits.forEach((name, digit) => {
-    map[name] = `u:${digit}`;
-    map[`physical:${name}`] = `p:digit_${digit}`;
-  });
-  for (const direction of ["up", "down", "left", "right"]) {
-    map[direction] = `p:arrow_${direction}`;
-    map[`physical:${direction}`] = `p:arrow_${direction}`;
-  }
-  const keypad = [
-    ...Array.from({ length: 10 }, (_, digit) => String(digit)),
-    "add", "subtract", "multiply", "divide", "decimal", "enter", "equal",
-    "separator", "left", "right", "up", "down", "page_up", "page_down",
-    "home", "end", "insert", "delete", "begin",
-  ];
-  for (const name of keypad) {
-    map[`kp_${name}`] = `p:numpad_${name}`;
-    map[`physical:kp_${name}`] = `p:numpad_${name}`;
-  }
-  const sides: Array<[string, string]> = [
-    ["shift", "shift"], ["control", "control"], ["alt", "alt"], ["super", "meta"],
-  ];
-  for (const [legacy, modern] of sides) {
-    for (const side of ["left", "right"]) {
-      map[`${side}_${legacy}`] = `p:${modern}_${side}`;
-      map[`physical:${side}_${legacy}`] = `p:${modern}_${side}`;
-    }
-  }
-  return map;
-})();
-
-/** W3C camel-case codes (`KeyA`, `ArrowUp`, `F5`) to Ghostty's snake case. */
-function w3cToSnake(code: string): string {
-  if (/^F\d+$/.test(code)) return code.toLowerCase();
-  return code
-    .replace(/([a-z])([A-Z0-9])/g, "$1_$2")
-    .replace(/([0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase();
-}
-
-/** Canonical identity for a trigger key, or null if Ghostty would reject it. */
-function canonicalKey(part: string): string | null {
-  if (part === "") return "u:+";
-  if (part === "catch_all") return "catch_all";
-  if (LEGACY_KEYS[part]) return LEGACY_KEYS[part];
-
-  const codepoints = Array.from(part);
-  if (codepoints.length === 1) {
-    // Trigger hashing case-folds codepoints, so `ctrl+A` equals `ctrl+a`.
-    return `u:${part.toLowerCase()}`;
-  }
-  // Key enum names are lowercase snake case and matched case-sensitively.
-  if (/^[a-z][a-z0-9_]*$/.test(part)) return `p:${part}`;
-  if (/^[A-Z][A-Za-z0-9]*$/.test(part)) return `p:${w3cToSnake(part)}`;
-  return null;
-}
 
 /** Canonical identity for one trigger in a sequence (no flags), or null. */
 function canonicalStep(step: string): string | null {
@@ -154,9 +80,9 @@ type ParsedEntry =
 
 const ROOT_TABLE = "";
 
-function parseEntry(raw: string): ParsedEntry {
-  const value = raw.trim();
-  if (value === "") return { kind: "ignored" };
+function parseEntry(value: string): ParsedEntry {
+  // Ghostty skips a row it can't read, so that row changes no other. An unknown action may exist in a newer Ghostty.
+  if (!validateImportedKeybind(value).valid) return { kind: "ignored" };
   if (value === "clear") return { kind: "clear" };
 
   // Key tables: `name/` or `name/binding`, with `/` before the first `=` and
@@ -181,14 +107,14 @@ function parseEntry(raw: string): ParsedEntry {
 
   const delimiter = findKeybindDelimiter(input);
   if (delimiter === -1) return { kind: "ignored" };
-  const trigger = input.slice(0, delimiter).trim();
-  const action = input.slice(delimiter + 1).trim();
+  const trigger = input.slice(0, delimiter);
+  const action = input.slice(delimiter + 1);
   // Chains attach to the previous binding and never own a trigger.
   if (trigger === "chain" || action === "") return { kind: "ignored" };
 
   const sequence: string[] = [];
   for (const step of trigger.split(">")) {
-    const canonical = canonicalStep(step.trim());
+    const canonical = canonicalStep(step);
     if (canonical === null) return { kind: "ignored" };
     sequence.push(canonical);
   }

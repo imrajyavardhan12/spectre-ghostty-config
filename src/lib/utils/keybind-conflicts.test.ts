@@ -4,6 +4,7 @@ import {
   describeKeybindConflict,
   findDefaultKeybindOverrides,
 } from "@/lib/utils/keybind-conflicts";
+import { describeDefaultKeybindOverrides } from "@/lib/utils/keybind-default-overrides";
 
 describe("analyzeKeybindConflicts", () => {
   it("returns nothing when every row is effective", () => {
@@ -26,7 +27,7 @@ describe("analyzeKeybindConflicts", () => {
 
   it("calls an exact repeat of the same action a duplicate", () => {
     expect(
-      analyzeKeybindConflicts(["ctrl+a=new_tab", "ctrl+a=NEW_TAB"])
+      analyzeKeybindConflicts(["ctrl+a=new_tab", "ctrl+a=new_tab"])
     ).toEqual([{ row: 0, kind: "duplicate", byRow: 1 }]);
   });
 
@@ -307,5 +308,17 @@ describe("action default parameters (#149)", () => {
     ).toEqual([
       { row: 0, kind: "replaces", default: { trigger: "ctrl+shift+c", action: "copy_to_clipboard:mixed" } },
     ]);
+  });
+});
+
+describe("spaces in a keybind", () => {
+  it("tells the space key from the plus key", () => {
+    expect(analyzeKeybindConflicts([" =new_tab", "+=new_window"])).toEqual([]);
+    expect(describeDefaultKeybindOverrides(["ctrl+ =new_tab"]).size).toBe(0);
+    expect(describeDefaultKeybindOverrides(["ctrl++=new_tab"]).size).toBe(1);
+  });
+
+  it("ignores a row Ghostty rejects", () => {
+    expect(analyzeKeybindConflicts(["ctrl+a=new_tab", "ctrl+a = new_window", "ctrl+a=resize_split:up"])).toEqual([]);
   });
 });
