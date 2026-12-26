@@ -47,3 +47,8 @@ jobs:
       - name: Check Ghostty X11 colors
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run colors:x11 --check
+
+      # Ghostty isn't installed here, so this covers the options, types and samples, not Ghostty's answers.
+      - name: Check Ghostty sample values
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: bun run values:ghostty --check

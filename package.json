@@ -16,6 +16,7 @@
     "keybinds:defaults": "bun run scripts/generate-ghostty-default-keybinds.ts",
     "themes:builtin": "bun run scripts/generate-ghostty-builtin-themes.ts",
     "colors:x11": "bun run scripts/generate-ghostty-x11-colors.ts",
+    "values:ghostty": "bun run scripts/generate-ghostty-value-verdicts.ts",
     "postinstall": "cp node_modules/ghostty-web/ghostty-vt.wasm public/ 2>/dev/null || true",
     "test": "vitest",
     "test:watch": "vitest watch",
