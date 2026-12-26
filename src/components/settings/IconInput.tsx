@@ -1,7 +1,7 @@
 "use client";
 
 import Image from "next/image";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, FileImage } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SettingWrapper } from "./SettingWrapper";
 import { IconPickerDialog } from "./IconPickerDialog";
@@ -22,7 +22,8 @@ const ICON_INFO: Record<string, { name: string; image: string }> = {
   paper: { name: "Paper", image: "/icons/paper.png" },
   retro: { name: "Retro", image: "/icons/retro.png" },
   xray: { name: "X-Ray", image: "/icons/xray.png" },
-  "custom-style": { name: "Custom", image: "" },
+  custom: { name: "Custom File", image: "" },
+  "custom-style": { name: "Custom Style", image: "" },
 };
 
 interface IconInputProps {
@@ -71,6 +72,8 @@ export function IconInput({ option }: IconInputProps) {
                     size={40}
                     fillParent={true}
                   />
+                ) : value === "custom" ? (
+                  <FileImage className="size-full p-2 text-muted-foreground" aria-hidden="true" />
                 ) : (
                   <Image
                     src={iconInfo.image}

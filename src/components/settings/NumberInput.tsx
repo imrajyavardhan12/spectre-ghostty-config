@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Minus, Plus } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Slider } from "@/components/ui/slider";
@@ -7,7 +8,7 @@ import { SettingWrapper } from "./SettingWrapper";
 import { ValidationMessages } from "./ValidationMessages";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
 import { NumberOption } from "@/lib/schema/types";
-import { hasValidationErrors, hasValidationWarnings, validateConfigValue } from "@/lib/utils/config-validation";
+import { hasValidationErrors, hasValidationWarnings, integerRange, validateConfigValue } from "@/lib/utils/config-validation";
 import { cn } from "@/lib/utils";
 
 /** Digits after the decimal point, including numbers JavaScript prints as 1e-7. */
@@ -17,6 +18,8 @@ function decimalPlaces(n: number): number {
   return Math.min(20, Math.max(0, fraction - Number(exponent)));
 }
 
+const UNSET = { valid: true, errors: [], warnings: [] };
+
 interface NumberInputProps {
   option: NumberOption;
   showSlider?: boolean;
@@ -24,26 +27,61 @@ interface NumberInputProps {
 
 export function NumberInput({ option, showSlider = true }: NumberInputProps) {
   const { getValue, setValue, resetValue } = useConfigStore();
-  const value = getValue(option.id) as number;
+  // null when Ghostty leaves the option unset and no value has been given.
+  const current = (getValue(option.id) ?? option.default) as number | null;
   const modified = useIsModified(option.id);
 
   const hasRange = option.min !== undefined && option.max !== undefined;
   const useSlider = showSlider && hasRange;
-  const validation = validateConfigValue(option, value ?? option.default);
+  const sliderValue = hasRange
+    ? Math.min(option.max!, Math.max(option.min!, current ?? 0))
+    : current ?? 0;
+  const step = option.step || 1;
+
+  // What was typed but can't be stored stays here: an emptied field, which is a step on the way to another
+  // number and not a zero, or a number Ghostty would reject. Like a text draft it belongs to the config it
+  // was typed over: any change to the config makes it stale.
+  const config = useConfigStore((state) => state.config);
+  const [draft, setDraft] = useState<{ text: string; over: typeof config } | null>(null);
+  const draftText = draft && draft.over === config ? draft.text : null;
+  const shown = draftText ?? current ?? "";
+  const checked = draftText || current;
+  const validation = checked === null ? UNSET : validateConfigValue(option, checked);
   const hasErrors = hasValidationErrors(validation);
   const hasWarnings = hasValidationWarnings(validation);
-  const sliderValue = hasRange
-    ? Math.min(option.max!, Math.max(option.min!, value ?? option.default))
-    : value ?? option.default;
-  const current = value ?? option.default;
-  const step = option.step || 1;
+
+  function change(text: string) {
+    const next = parseFloat(text);
+    if (Number.isNaN(next)) {
+      if (option.default === null) resetValue(option.id);
+      setDraft(option.default === null ? null : { text: "", over: config });
+    } else if (hasValidationErrors(validateConfigValue(option, next))) {
+      setDraft({ text, over: config });
+    } else {
+      // Cleared here too: a number equal to the stored one leaves the config object as it is.
+      setDraft(null);
+      setValue(option.id, next);
+    }
+  }
+
+  /** An emptied field shows the stored value again; a rejected number stays, with its error. */
+  function leave() {
+    if (draftText === "") setDraft(null);
+  }
 
   function stepBy(direction: 1 | -1) {
     // Round to the finer of the step's and the current value's precision so 0.1 + 0.2 style
     // drift never reaches the config and a typed 1.234 isn't truncated by the first click.
-    const decimals = Math.max(decimalPlaces(step), decimalPlaces(current));
-    const next = Number((current + direction * step).toFixed(decimals));
-    setValue(option.id, Math.min(option.max ?? Infinity, Math.max(option.min ?? -Infinity, next)));
+    const from = current ?? 0;
+    const decimals = Math.max(decimalPlaces(step), decimalPlaces(from));
+    const next = Number((from + direction * step).toFixed(decimals));
+    // Below the minimum there is nothing to step an unset option to, and the minimum itself is a real value.
+    if (current === null && option.min !== undefined && next < option.min) return;
+    setDraft(null);
+    const range = integerRange(option);
+    const min = Math.max(option.min ?? -Infinity, range?.min ?? -Infinity);
+    const max = Math.min(option.max ?? Infinity, range?.max ?? Infinity);
+    setValue(option.id, Math.min(max, Math.max(min, next)));
   }
 
   const inputClassName = cn(
@@ -57,7 +95,10 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
       name={option.name}
       description={option.description}
       isModified={modified}
-      onReset={() => resetValue(option.id)}
+      onReset={() => {
+        setDraft(null);
+        resetValue(option.id);
+      }}
       note={option.note}
       deprecated={option.deprecated}
       sinceVersion={option.sinceVersion}
@@ -78,8 +119,10 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
             <Input
               id={option.id}
               type="number"
-              value={value ?? option.default}
-              onChange={(e) => setValue(option.id, parseFloat(e.target.value) || 0)}
+              value={shown}
+              onChange={(e) => change(e.target.value)}
+              onBlur={leave}
+              placeholder="Not set"
               min={option.min}
               max={option.max}
               step={option.step || 1}
@@ -105,8 +148,10 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
             <input
               id={option.id}
               type="number"
-              value={current}
-              onChange={(e) => setValue(option.id, parseFloat(e.target.value) || 0)}
+              value={shown}
+              onChange={(e) => change(e.target.value)}
+              onBlur={leave}
+              placeholder="Not set"
               min={option.min}
               max={option.max}
               step={step}

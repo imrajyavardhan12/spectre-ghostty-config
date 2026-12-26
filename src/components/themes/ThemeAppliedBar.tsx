@@ -40,7 +40,7 @@ export function ThemeAppliedBar({ theme, onOpenPane }: ThemeAppliedBarProps) {
             View config
           </Button>
           <Button asChild className="h-9">
-            <Link href="/editor">
+            <Link href="/editor" data-focus-fallback="applied-theme">
               Open editor
               <ArrowRight className="size-3.5" aria-hidden="true" />
             </Link>

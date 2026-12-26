@@ -1,3 +1,5 @@
+import { compareGhosttyVersions } from "@/lib/ghostty-versions";
+
 export const GHOSTTY_CONFIG_REFERENCE_URL = "https://ghostty.org/docs/config/reference";
 
 // These anchors are documentation sections inside the config reference, not
@@ -14,9 +16,21 @@ export const DOCS_ONLY_REFERENCE_ANCHORS = [
 // and temporary: stale aliases deliberately fail the drift check.
 export const REFERENCE_ANCHOR_ID_ALIASES: Readonly<Record<string, string>> = {};
 
+/** Config.zig in Ghostty's repository at a tag or commit. */
+export const ghosttyConfigSourceUrl = (ref: string) =>
+  `https://raw.githubusercontent.com/ghostty-org/ghostty/${ref}/src/config/Config.zig`;
+
+export const SCHEMA_DRIFT_USER_AGENT = "spectre-ghostty-config-schema-drift-check";
+
 const CONFIG_REFERENCE_ID_PATTERN = /^[a-z][a-z0-9-]*$/;
 const HTML_TAG_PATTERN = /<[^>]+>/g;
 const ID_ATTRIBUTE_PATTERN = /\bid=(['"])(.*?)\1/;
+const PARAGRAPH_PATTERN = /<p\b[^>]*>([\s\S]*?)<\/p>/g;
+// An option's own note ends a paragraph: "Available since: 1.4.0", "GTK only. Available since 1.3.0.",
+// "Available since: 1.2.0 on GTK, 1.3.0 on macOS." In parentheses the same words date one of its values.
+const RELEASE_NOTE_PATTERN =
+  /(?:^|[.!?] )Available since:? (?:Ghostty )?(\d+\.\d+(?:\.\d+)?(?: on \w+)?(?:, \d+\.\d+(?:\.\d+)? on \w+)*)\.?$/;
+const INNERMOST_LIST_PATTERN = /<(ul|ol)\b[^>]*>(?:(?!<(?:ul|ol)\b)[\s\S])*?<\/\1>/g;
 const QUOTED_CONFIG_FIELD_PATTERN = /^@"([^"]+)"\s*:/;
 const PLAIN_CONFIG_FIELD_PATTERN = /^([a-z][a-z0-9-]*)\s*:/;
 
@@ -60,11 +74,11 @@ function decodeHtmlAttribute(value: string): string {
     .replace(/&amp;/g, "&");
 }
 
-export function extractGhosttyReferenceAnchorIds(html: string): string[] {
-  const ids: string[] = [];
-  let match: RegExpExecArray | null;
+/** Each heading of the reference, with the HTML up to the next one. */
+function referenceSections(html: string): Array<{ id: string; body: string }> {
+  const headings: Array<{ id: string; start: number }> = [];
 
-  while ((match = HTML_TAG_PATTERN.exec(html)) !== null) {
+  for (const match of html.matchAll(HTML_TAG_PATTERN)) {
     const tag = match[0];
 
     // Ghostty's docs render every config-reference heading through a
@@ -79,11 +93,53 @@ export function extractGhosttyReferenceAnchorIds(html: string): string[] {
 
     const id = decodeHtmlAttribute(idMatch[2]);
     if (CONFIG_REFERENCE_ID_PATTERN.test(id)) {
-      ids.push(id);
+      headings.push({ id, start: match.index });
     }
   }
 
-  return uniqueInOrder(ids);
+  return headings.map(({ id, start }, index) => ({ id, body: html.slice(start, headings[index + 1]?.start) }));
+}
+
+export function extractGhosttyReferenceAnchorIds(html: string): string[] {
+  return uniqueInOrder(referenceSections(html).map((section) => section.id));
+}
+
+/** Lists describe an option's values, so a release stated in one is not the option's. */
+function withoutLists(html: string): string {
+  const stripped = html.replace(INNERMOST_LIST_PATTERN, "");
+  return stripped === html ? html : withoutLists(stripped);
+}
+
+/** The release a section states for its option, the earliest one when it differs by platform. */
+function statedRelease(sectionHtml: string): string | undefined {
+  for (const [, paragraph] of withoutLists(sectionHtml).matchAll(PARAGRAPH_PATTERN)) {
+    const text = paragraph.replace(HTML_TAG_PATTERN, "").replace(/\s+/g, " ").trim();
+    const note = RELEASE_NOTE_PATTERN.exec(text)?.[1];
+    if (!note) continue;
+
+    return note
+      .match(/\d+\.\d+(?:\.\d+)?/g)!
+      .map((version) => (version.split(".").length === 2 ? `${version}.0` : version))
+      .sort(compareGhosttyVersions)[0];
+  }
+  return undefined;
+}
+
+/**
+ * The release each option says it arrived in, for the options that say so. Related options are listed
+ * as bare headings followed by one text, under the last of them, that covers the whole group.
+ */
+export function extractGhosttyReferenceReleases(html: string): Map<string, string> {
+  const releases = new Map<string, string>();
+  let groupRelease: string | undefined;
+
+  for (const { id, body } of referenceSections(html).reverse()) {
+    const isBareHeading = body.replace(HTML_TAG_PATTERN, "").trim() === id;
+    if (!isBareHeading) groupRelease = statedRelease(body);
+    if (groupRelease) releases.set(id, groupRelease);
+  }
+
+  return releases;
 }
 
 /**
@@ -225,17 +281,68 @@ export function findReferenceLag(
     : null;
 }
 
+/** Whether Ghostty has tagged this release. Anything but a clear yes or no is an error, not a "no". */
+export async function isGhosttyReleased(
+  version: string,
+  fetcher: (url: string, init: RequestInit) => Promise<Response> = fetch
+): Promise<boolean> {
+  const response = await fetcher(ghosttyConfigSourceUrl(`v${version}`), {
+    method: "HEAD",
+    headers: { "User-Agent": SCHEMA_DRIFT_USER_AGENT },
+    signal: AbortSignal.timeout(30_000),
+  });
+  if (response.ok) return true;
+  if (response.status === 404) return false;
+  throw new Error(`Failed to check for Ghostty tag v${version}: ${response.status} ${response.statusText}`);
+}
+
+/** Options the site lists before the release that brings them is out. */
+export interface ReferenceLead {
+  /** The stable target the site is ahead of. */
+  stableVersion: string;
+  options: Array<{ id: string; release: string }>;
+}
+
+/**
+ * Whether the only differences between the live reference and the local schema are options from a
+ * Ghostty release that isn't out yet, which the site lists when it follows Ghostty's main branch.
+ * Every such option has to say which release it belongs to, and that release has to be newer than the
+ * target and unreleased. Once it is out this returns null, so the check fails until the target moves.
+ * Returns null for any other drift, and when nothing differs.
+ */
+export async function findReferenceLead(
+  report: GhosttySchemaDriftReport,
+  statedReleases: ReadonlyMap<string, string>,
+  stableVersion: string,
+  isReleased: (version: string) => Promise<boolean>
+): Promise<ReferenceLead | null> {
+  if (report.missingLocalOptionIds.length === 0 || report.extraLocalOptionIds.length > 0) return null;
+  if (report.staleDocsOnlyAnchorIds.length > 0 || report.staleReferenceAnchorIdAliases.length > 0) return null;
+
+  const options: ReferenceLead["options"] = [];
+  for (const id of report.missingLocalOptionIds) {
+    const release = statedReleases.get(id);
+    if (!release || compareGhosttyVersions(release, stableVersion) <= 0) return null;
+    options.push({ id, release });
+  }
+
+  const releases = uniqueInOrder(options.map((option) => option.release));
+  const released = await Promise.all(releases.map((release) => isReleased(release)));
+  return released.some(Boolean) ? null : { stableVersion, options };
+}
+
 function formatList(ids: string[]): string {
   return ids.length === 0 ? "  none" : ids.map((id) => `  - ${id}`).join("\n");
 }
 
 /**
- * The report as text. Pass the lag findReferenceLag found to describe a site that is behind the stable
- * release as such instead of as drift.
+ * The report as text. Pass the lag findReferenceLag found, or the lead findReferenceLead found, to
+ * describe a site that is behind or ahead of the stable release as such instead of as drift.
  */
 export function formatGhosttySchemaDriftReport(
   report: GhosttySchemaDriftReport,
-  lag: ReferenceLag | null = null
+  lag: ReferenceLag | null = null,
+  lead: ReferenceLead | null = null
 ): string {
   const lines = [
     "Ghostty schema drift check",
@@ -275,6 +382,15 @@ export function formatGhosttySchemaDriftReport(
       "authority for the target.",
       "",
       `Result: REFERENCE BEHIND GHOSTTY ${lag.stableVersion}`
+    );
+  } else if (!report.ok && lead) {
+    lines.push(
+      "",
+      "Every difference is an option from a Ghostty release that isn't out yet:",
+      formatList(lead.options.map(({ id, release }) => `${id} (${release})`)),
+      "This check fails once that release is out, until the stable target moves to it.",
+      "",
+      `Result: REFERENCE AHEAD OF GHOSTTY ${lead.stableVersion}`
     );
   } else {
     lines.push("", report.ok ? "Result: OK" : "Result: DRIFT DETECTED");

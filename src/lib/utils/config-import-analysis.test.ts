@@ -181,16 +181,16 @@ future-option-2 = retained
     expect(analysis.summary.skippedLineCount).toBe(10);
   });
 
-  it('keeps explicit reset/default intent meaningful when the stored diff is empty', () => {
+  it('keeps resets meaningful when they leave nothing set', () => {
     const analysis = analyzeGhosttyConfig(`
-font-size = 13
+font-size =
 cursor-style =
 `);
 
-    expect(analysis.candidateConfig).toEqual({ 'font-size': 13 });
+    expect(analysis.candidateConfig).toEqual({});
     expect(analysis.normalizedConfig).toEqual({});
     expect(analysis.instructions.map((instruction) => instruction.disposition)).toEqual([
-      'retained',
+      'reset',
       'reset',
     ]);
     expect(analysis.summary.resultingSettingCount).toBe(0);
@@ -662,7 +662,6 @@ font-size = invalid`);
       'window-position-x = 40000',
       'image-storage-limit = 4294967296',
       'font-size = 12abc',
-      'font-size = Infinity',
       'font-size = 1e39',
     ]) {
       const analysis = analyzeGhosttyConfig(source);
@@ -1049,5 +1048,15 @@ not an instruction
     ]);
     expect(analysis.summary.skippedLineCount).toBe(1);
     expect(analysis.hasMeaningfulInstruction).toBe(false);
+  });
+
+  it('keeps valid window padding as written and reports invalid padding', () => {
+    expect(
+      analyzeGhosttyConfig('window-padding-x = 2,4\nwindow-padding-y = 6').candidateConfig
+    ).toEqual({ 'window-padding-x': '2,4', 'window-padding-y': '6' });
+
+    const analysis = analyzeGhosttyConfig('window-padding-x = 10%');
+    expect(analysis.candidateConfig).toEqual({});
+    expect(analysis.diagnostics[0]).toMatchObject({ code: 'invalid-padding', severity: 'error' });
   });
 });

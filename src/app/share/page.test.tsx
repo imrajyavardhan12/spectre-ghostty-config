@@ -98,11 +98,32 @@ describe('SharePage', () => {
 
     render(<SharePage />);
 
-    expect(screen.getByRole('region', { name: 'This config runs programs or changes security settings' })).toHaveTextContent(
+    expect(screen.getByRole('region', { name: 'This config can run programs or change security settings' })).toHaveTextContent(
       'command = /bin/fish --login'
     );
     expect(screen.getAllByText('Runs a program')).toHaveLength(1);
     expect(screen.getByText('Runs a program').closest('pre > div')).toHaveTextContent('command = "/bin/fish --login"');
+  });
+
+  it('writes out characters that would reorder a value on screen', () => {
+    currentSearchParams = new URLSearchParams(`c=${encodeConfig({ command: '/bin/a\u202eb' })}`);
+
+    const { container } = render(<SharePage />);
+
+    expect(screen.getByRole('region', { name: /can run programs/ })).toHaveTextContent('command = /bin/a\\u{202e}b');
+    expect(container.querySelector('pre')).toHaveTextContent('command = /bin/a\\u{202e}b');
+    expect(container.textContent).not.toContain('\u202e');
+  });
+
+  it('keeps values with right-to-left letters in the order of the file', () => {
+    currentSearchParams = new URLSearchParams(`c=${encodeConfig({ command: 'א;ls' })}`);
+
+    render(<SharePage />);
+
+    // The notice and the listing.
+    const values = screen.getAllByText('א;ls');
+    expect(values).toHaveLength(2);
+    for (const value of values) expect(value.closest('bdi')).toHaveAttribute('dir', 'ltr');
   });
 
   it('says so when the clipboard refuses the copy, and confirms when it works', async () => {
@@ -118,6 +139,45 @@ describe('SharePage', () => {
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
     expect(screen.queryByText(/Couldn.t copy to the clipboard/)).not.toBeInTheDocument();
     expect(writeText).toHaveBeenLastCalledWith(expect.stringContaining('font-size = 16'));
+  });
+
+  it('ignores an older copy that settles after a newer one', async () => {
+    const settle: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const writeText = vi.fn(() => new Promise<void>((resolve, reject) => settle.push({ resolve, reject })));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    render(<SharePage />);
+    const copy = screen.getByRole('button', { name: 'Copy config' });
+    fireEvent.click(copy);
+    fireEvent.click(copy);
+
+    await act(async () => settle[1].resolve());
+    await act(async () => settle[0].reject(new Error('denied')));
+
+    expect(screen.getByRole('button', { name: 'Copied' })).toBeInTheDocument();
+    expect(screen.queryByText(/Couldn.t copy to the clipboard/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the download URL alive while the save starts', () => {
+    const original = { createObjectURL: URL.createObjectURL, revokeObjectURL: URL.revokeObjectURL };
+    const revokeObjectURL = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:shared-config'), revokeObjectURL });
+    const downloadClick = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+    vi.useFakeTimers();
+
+    try {
+      render(<SharePage />);
+      fireEvent.click(screen.getByRole('button', { name: 'Download' }));
+
+      expect(downloadClick).toHaveBeenCalledTimes(1);
+      expect(revokeObjectURL).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1000);
+      expect(revokeObjectURL).toHaveBeenCalledWith('blob:shared-config');
+    } finally {
+      vi.useRealTimers();
+      downloadClick.mockRestore();
+      Object.assign(URL, original);
+    }
   });
 
   it('shows the invalid-link page for a corrupted payload', () => {

@@ -28,6 +28,23 @@ const FG_BRIGHT_MAGENTA = `${CSI}95m`;
 const FG_BRIGHT_CYAN = `${CSI}96m`;
 const FG_BRIGHT_WHITE = `${CSI}97m`;
 
+/** The window's colors as #rrggbb. */
+export interface WindowColors {
+  background: string;
+  foreground: string;
+}
+
+/**
+ * Swaps the window's colors. The engine's own inverse uses the background it paints, which `background-opacity`
+ * has faded; Ghostty writes inverse text in the full color.
+ */
+function inverse(colors?: WindowColors): string {
+  const channels = (color: string) => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)?.slice(1).map((hex) => parseInt(hex, 16));
+  const text = colors && channels(colors.background);
+  const fill = colors && channels(colors.foreground);
+  return text && fill ? `${CSI}38;2;${text.join(";")};48;2;${fill.join(";")}m` : INVERSE;
+}
+
 /** Cut a name that would wrap, ending it with an ellipsis. */
 function fitName(name: string, room: number): string {
   const width = Math.max(room, 4);
@@ -41,11 +58,16 @@ export function isCompactDemoWidth(cols: number): boolean {
   return cols < WIDE_DEMO_COLS;
 }
 
-export function generateDemoContent(themeName?: string | null, os?: string, cols?: number): string {
+export function generateDemoContent(
+  themeName?: string | null,
+  os?: string,
+  cols?: number,
+  colors?: WindowColors
+): string {
   const lines: string[] = [];
   const osLabel = os === "linux" ? "Linux" : os === "windows" ? "Windows" : "macOS";
 
-  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols);
+  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, colors);
 
   lines.push(`${CSI}2J${CSI}H`);
 
@@ -74,7 +96,7 @@ export function generateDemoContent(themeName?: string | null, os?: string, cols
 
   lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
   lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}`);
+  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
   lines.push("");
 
   lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
@@ -94,7 +116,12 @@ export function generateDemoContent(themeName?: string | null, os?: string, cols
 }
 
 /** The same sample stacked in one column. Every line is at most 28 columns, except a long theme name, which is cut to fit. */
-function generateCompactDemoContent(themeName: string | null | undefined, osLabel: string, cols: number): string {
+function generateCompactDemoContent(
+  themeName: string | null | undefined,
+  osLabel: string,
+  cols: number,
+  colors?: WindowColors
+): string {
   const lines: string[] = [];
   const shownTheme = themeName ? fitName(themeName, cols - "  Theme: ".length) : themeName;
   const prompt = `${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$`;
@@ -127,7 +154,7 @@ function generateCompactDemoContent(themeName: string | null | undefined, osLabe
 
   lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
   lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}`);
+  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
   lines.push("");
 
   lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);

@@ -11,10 +11,10 @@ What a reviewer should look for here, most important first. `CLAUDE.md` has the 
 2. **A value splits or smuggles config lines.** A value with a line break, a control character or a prototype-style key
    (`__proto__`, `constructor`) reaches an export, a share link or the store. `src/lib/security/config-value-safety.ts`,
    `config-key-safety.ts` and `validate-shared-config.ts` are the gates; imports and share links are untrusted input.
-3. **A risky setting goes unflagged.** Options that run programs or pull in more config (`command`, `initial-command`,
-   `input`, `env`, `config-file`) or turn off a protection (`clipboard-read` or `clipboard-write` set to `allow`,
-   `clipboard-paste-protection` set to false) must still show their notice in the import review and on the share page
-   (`sensitive-options.ts`).
+3. **A risky setting goes unflagged.** Options that run programs, type commands (`input`, and `text:`, `csi:` or `esc:`
+   in `keybind` and `command-palette-entry`), pull in more config (`config-file`, a `theme` path), set `env`, or turn off
+   a protection must show their notice in the import review and on the share page. `sensitive-options.ts` has the full
+   list. A value that is Ghostty's default (`clipboard-write = allow`) isn't flagged.
 4. **Saved or shared state breaks.** The persisted store (`spectre-config`) or the share link format (`?c=`, with its
    `version`) changes shape without handling what users already have, an import silently drops values, or undo/redo
    and memory disagree.
@@ -42,7 +42,8 @@ What a reviewer should look for here, most important first. `CLAUDE.md` has the 
 
 ## Skip
 
-- Generated files: `src/data/ghostty-default-keybinds.ts` and `src/data/ghostty-builtin-themes.ts` (regenerate, never
+- Generated files: `src/data/ghostty-default-keybinds.ts`, `src/data/ghostty-builtin-themes.ts`,
+  `public/ghostty-themes.json`, and `src/data/ghostty-x11-colors.ts` (regenerate, never
   hand-edit; review the script or the pinned version instead), and `bun.lock`.
 - `coverage/`, `playwright-report/`, `test-results/`, `local-docs/`, and `screenshots/*.png`.
 - Formatting. No formatter is enforced; ESLint decides what counts.

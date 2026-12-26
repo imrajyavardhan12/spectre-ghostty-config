@@ -1,7 +1,8 @@
 "use client";
 
-import { useId, useRef } from "react";
+import { useId, useMemo, useRef } from "react";
 import { CircleX, FileText, FileX2, Info, TriangleAlert, X } from "lucide-react";
+import { SensitiveSettingsNotice } from "@/components/share/SensitiveSettingsNotice";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import {
@@ -13,6 +14,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import type { ConfigValues } from "@/lib/schema/types";
+import { showTextDirection } from "@/lib/security/config-value-safety";
+import { findSensitiveSettings } from "@/lib/security/sensitive-options";
 import { isRepeatableOption } from "@/lib/utils/config-options";
 import type {
   ImportAnalysis,
@@ -44,7 +47,7 @@ function formatInstructionValue(instruction: ImportInstruction): string {
     return "(reset to default)";
   }
 
-  return String(instruction.normalizedValue ?? "");
+  return showTextDirection(String(instruction.normalizedValue ?? ""));
 }
 
 function formatDiagnosticSeverity(diagnostic: ImportDiagnostic): string {
@@ -82,6 +85,8 @@ export function ImportReviewDialog({
   const externalLinkDescriptionId = useId();
   const descriptionId = useId();
   const replaceNoticeId = useId();
+  const sensitiveSettingsHeadingId = useId();
+  const sensitiveSettings = useMemo(() => findSensitiveSettings(analysis.candidateConfig), [analysis]);
   const effectiveInstructions = analysis.instructions.filter(
     (instruction) =>
       instruction.disposition === "retained" ||
@@ -115,8 +120,12 @@ export function ImportReviewDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        // The destructive consequence in the footer is part of what is announced on open.
-        aria-describedby={`${descriptionId} ${replaceNoticeId}`}
+        // The security notice and the destructive consequence in the footer are part of what is announced on open.
+        aria-describedby={[
+          descriptionId,
+          sensitiveSettings.length > 0 && sensitiveSettingsHeadingId,
+          replaceNoticeId,
+        ].filter(Boolean).join(" ")}
         className="flex max-h-[calc(100dvh-4rem)] flex-col gap-0 overflow-hidden rounded-[14px] bg-popover p-0 shadow-lg sm:max-w-[640px] max-md:top-0 max-md:left-0 max-md:h-dvh max-md:max-h-none max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
@@ -165,6 +174,15 @@ export function ImportReviewDialog({
         </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-[22px] py-4">
+          {sensitiveSettings.length > 0 && (
+            <SensitiveSettingsNotice
+              settings={sensitiveSettings}
+              headingId={sensitiveSettingsHeadingId}
+              headingLevel="h3"
+              advice="Review these values before importing a config from someone else, and only use it if you trust where it came from."
+            />
+          )}
+
           {analysis.diagnostics.length > 0 && (
             <section className="flex flex-col gap-2">
               <h3 className={sectionHeading}>
@@ -217,7 +235,7 @@ export function ImportReviewDialog({
                             <>
                               {" Source value: "}
                               <code className="font-mono">
-                                {diagnostic.rawValue === "" ? "(empty)" : diagnostic.rawValue}
+                                {diagnostic.rawValue === "" ? "(empty)" : <bdi dir="ltr">{showTextDirection(diagnostic.rawValue)}</bdi>}
                               </code>
                               .
                             </>
@@ -263,7 +281,8 @@ export function ImportReviewDialog({
                         >
                           {instruction.key}
                         </a>
-                        {` = ${formatInstructionValue(instruction)}`}
+                        {" = "}
+                        <bdi dir="ltr">{formatInstructionValue(instruction)}</bdi>
                       </span>
                       {!instruction.known && (
                         <span className="h-fit shrink-0 self-center rounded-[4px] bg-warning-border px-1.5 py-px font-sans text-[10.5px] font-medium text-warning-foreground">

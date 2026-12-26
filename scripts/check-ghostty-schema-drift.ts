@@ -6,15 +6,15 @@ import {
   createGhosttySchemaDriftReport,
   extractGhosttyConfigSourceOptionIds,
   extractGhosttyReferenceAnchorIds,
+  extractGhosttyReferenceReleases,
   findReferenceLag,
+  findReferenceLead,
   formatGhosttySchemaDriftReport,
   GHOSTTY_CONFIG_REFERENCE_URL,
+  ghosttyConfigSourceUrl,
+  isGhosttyReleased,
+  SCHEMA_DRIFT_USER_AGENT,
 } from "../src/lib/utils/schema-drift";
-
-const GHOSTTY_STABLE_CONFIG_SOURCE_URL =
-  `https://raw.githubusercontent.com/ghostty-org/ghostty/${compatibility.ghostty.configCommit}/src/config/Config.zig`;
-const GHOSTTY_TAGGED_CONFIG_SOURCE_URL =
-  `https://raw.githubusercontent.com/ghostty-org/ghostty/${compatibility.ghostty.tag}/src/config/Config.zig`;
 
 async function fetchText(
   url: string,
@@ -24,7 +24,7 @@ async function fetchText(
   const response = await fetch(url, {
     headers: {
       Accept: accept,
-      "User-Agent": "spectre-ghostty-config-schema-drift-check",
+      "User-Agent": SCHEMA_DRIFT_USER_AGENT,
     },
     signal: AbortSignal.timeout(30_000),
   });
@@ -51,12 +51,12 @@ async function main() {
         "Ghostty config reference"
       ),
       fetchText(
-        GHOSTTY_STABLE_CONFIG_SOURCE_URL,
+        ghosttyConfigSourceUrl(compatibility.ghostty.configCommit),
         "text/plain",
         `Ghostty commit ${compatibility.ghostty.configCommit} Config.zig`
       ),
       fetchText(
-        GHOSTTY_TAGGED_CONFIG_SOURCE_URL,
+        ghosttyConfigSourceUrl(compatibility.ghostty.tag),
         "text/plain",
         `Ghostty tag ${compatibility.ghostty.tag} Config.zig`
       ),
@@ -102,7 +102,20 @@ async function main() {
   const stableVersion = compatibility.ghostty.stableVersion;
   const referenceLag = findReferenceLag(referenceReport, allOptions, stableVersion);
 
-  console.log(formatGhosttySchemaDriftReport(referenceReport, referenceLag));
+  // It can also run ahead: it follows Ghostty's main branch, so it lists options before their release.
+  // Warn until that release is tagged, then fail, because the target has to move. A failed lookup also
+  // fails the check, but both reports are still printed.
+  const referenceLead = await findReferenceLead(
+    referenceReport,
+    extractGhosttyReferenceReleases(referenceHtml),
+    stableVersion,
+    (version) => isGhosttyReleased(version)
+  ).catch((error: unknown) => {
+    console.error(error instanceof Error ? error.message : error);
+    return null;
+  });
+
+  console.log(formatGhosttySchemaDriftReport(referenceReport, referenceLag, referenceLead));
   console.log("");
   console.log("Ghostty stable source compatibility check");
   console.log(
@@ -140,7 +153,14 @@ async function main() {
     );
   }
 
-  if ((!referenceReport.ok && !referenceLag) || !stableSourceOk) {
+  if (referenceLead && process.env.GITHUB_ACTIONS === "true") {
+    const names = referenceLead.options.map(({ id, release }) => `${id} (${release})`).join(", ");
+    console.log(
+      `::warning title=Ghostty reference ahead of ${stableVersion}::ghostty.org lists options from a release that isn't out yet: ${names}. Not drift until that release is tagged.`
+    );
+  }
+
+  if ((!referenceReport.ok && !referenceLag && !referenceLead) || !stableSourceOk) {
     process.exitCode = 1;
   }
 }

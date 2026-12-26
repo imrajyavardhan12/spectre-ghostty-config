@@ -14,14 +14,16 @@ describe('MobileActionBar', () => {
     });
   });
 
-  it('opens the sheet on the tab it names', () => {
+  it('opens the sheet on the tab it names, and passes the button to give focus back to', () => {
     const onOpen = vi.fn();
     render(<MobileActionBar onOpen={onOpen} />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Preview' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Config' }));
+    const preview = screen.getByRole('button', { name: 'Preview' });
+    const config = screen.getByRole('button', { name: 'Config' });
+    fireEvent.click(preview);
+    fireEvent.click(config);
 
-    expect(onOpen.mock.calls).toEqual([['preview'], ['config']]);
+    expect(onOpen.mock.calls).toEqual([['preview', preview], ['config', config]]);
   });
 
   it('has nothing to export until a setting changes', () => {

@@ -1,6 +1,7 @@
 export type EditorAction = "export" | "import" | "presets" | "themes";
 
-type EditorActionHandlers = Partial<Record<EditorAction, () => void>>;
+/** `opener` had focus before the palette opened. An action that opens a dialog gives focus back to it. */
+type EditorActionHandlers = Partial<Record<EditorAction, (opener: HTMLElement | null) => void>>;
 
 let handlers: EditorActionHandlers = {};
 
@@ -16,6 +17,6 @@ export function registerEditorActions(next: EditorActionHandlers): () => void {
   };
 }
 
-export function runEditorAction(action: EditorAction): void {
-  handlers[action]?.();
+export function runEditorAction(action: EditorAction, opener: HTMLElement | null): void {
+  handlers[action]?.(opener);
 }

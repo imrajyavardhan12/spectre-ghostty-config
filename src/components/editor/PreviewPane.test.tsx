@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { PreviewPane } from './PreviewPane';
 import { useConfigStore } from '@/lib/store/config-store';
 
@@ -61,6 +61,23 @@ describe('PreviewPane', () => {
     expect(pre.querySelector('[aria-hidden="true"]')?.textContent).toBe('1');
   });
 
+  it('updates the config when only the target version or the theme name changes', () => {
+    const store = () => useConfigStore.getState();
+    const target = store().targetVersion;
+    act(() => store().loadConfig({ 'progress-style': false }));
+    render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    const pre = document.querySelector('pre')!;
+    expect(pre.textContent).not.toContain('newer than');
+
+    act(() => store().setTargetVersion('1.1.0'));
+    expect(pre.textContent).toContain('requires Ghostty newer than 1.1.0: progress-style');
+    act(() => store().setTargetVersion(target));
+    expect(pre.textContent).not.toContain('newer than');
+
+    act(() => store().setAppliedTheme('Dracula'));
+    expect(pre.textContent).toContain('# Theme: Dracula');
+  });
+
   it('scrolls the config sideways and by keyboard instead of clipping long lines', () => {
     act(() => {
       useConfigStore.getState().setValue('font-size', 16);
@@ -79,5 +96,70 @@ describe('PreviewPane', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Collapse preview pane' }));
 
     expect(onCollapse).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces clipboard failures on Copy and Share in a status region and clears them on retry or tab switch', async () => {
+    const writeText = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'))
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error('denied'));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 16);
+    });
+    const { rerender } = render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+
+    // The status region is always on the page, so wait for its text rather than for the element.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Couldn.t copy to the clipboard/));
+    expect(screen.queryByRole('button', { name: 'Copied!' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    expect(await screen.findByRole('button', { name: 'Copied!' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Config copied to the clipboard');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Couldn.t copy the share link/));
+    expect(screen.queryByRole('button', { name: 'Link Copied!' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    expect(await screen.findByRole('button', { name: 'Link Copied!' })).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Share link copied to the clipboard');
+
+    // A prop-driven tab transition clears any visible clipboard error.
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/Couldn.t copy to the clipboard/));
+    rerender(<PreviewPane tab="preview" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    rerender(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    expect(screen.getByRole('status')).toHaveTextContent('');
+  });
+
+  it('ignores a clipboard write that settles after a newer one or after leaving the config tab', async () => {
+    const settle: Array<{ resolve: () => void; reject: (error: Error) => void }> = [];
+    const writeText = vi.fn(() => new Promise<void>((resolve, reject) => settle.push({ resolve, reject })));
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+
+    act(() => {
+      useConfigStore.getState().setValue('font-size', 16);
+    });
+    const { rerender } = render(<PreviewPane tab="config" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Share' }));
+    await act(async () => settle[1].resolve());
+    await act(async () => settle[0].reject(new Error('denied')));
+
+    expect(screen.getByRole('status')).toHaveTextContent('Share link copied to the clipboard');
+    expect(screen.getByRole('button', { name: 'Link Copied!' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    rerender(<PreviewPane tab="preview" onTabChange={vi.fn()} onCollapse={vi.fn()} />);
+    await act(async () => settle[2].reject(new Error('denied')));
+
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
   });
 });

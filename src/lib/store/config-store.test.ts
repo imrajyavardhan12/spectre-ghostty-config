@@ -59,14 +59,46 @@ describe('config-store', () => {
       expect(state.config['mouse-hide-while-typing']).toBe(true);
     });
 
-    it('should remove value if set to default', () => {
-      // font-size default is 13
+    it('should keep a value set by hand to the default until it is reset', () => {
+      act(() => {
+        useConfigStore.getState().setValue('font-size', 16);
+        useConfigStore.getState().setValue('font-size', 13);
+        useConfigStore.getState().setValue('mouse-hide-while-typing', true);
+        useConfigStore.getState().setValue('mouse-hide-while-typing', false);
+      });
+      expect(getStoreState().config).toEqual({ 'font-size': 13, 'mouse-hide-while-typing': false });
+
+      act(() => {
+        useConfigStore.getState().resetValue('font-size');
+        useConfigStore.getState().resetValue('mouse-hide-while-typing');
+      });
+      expect(getStoreState().config).toEqual({});
+    });
+
+    it('should not set an option when the picked value is the default already shown', () => {
+      const { past } = useHistoryStore.getState();
+      act(() => {
+        useConfigStore.getState().setValue('macos-icon', 'official');
+        useConfigStore.getState().setValue('macos-icon-frame', 'aluminum');
+        useConfigStore.getState().setValue('window-decoration', 'auto');
+        useConfigStore.getState().setValue('window-width', 0);
+      });
+      expect(getStoreState().config).toEqual({});
+      expect(useHistoryStore.getState().past).toBe(past);
+    });
+
+    it('should set the shown value when the default varies', () => {
+      // Leaving these out gives 12 on Linux, 1 on a trackpad and 10 MB before Ghostty 1.4.
       act(() => {
         useConfigStore.getState().setValue('font-size', 13);
+        useConfigStore.getState().setValue('mouse-scroll-multiplier', 3);
+        useConfigStore.getState().setValue('scrollback-limit-bytes', 50000000);
       });
-
-      const state = getStoreState();
-      expect(state.config['font-size']).toBeUndefined();
+      expect(getStoreState().config).toEqual({
+        'font-size': 13,
+        'mouse-scroll-multiplier': 3,
+        'scrollback-limit-bytes': 50000000,
+      });
     });
 
     it('should normalize legacy positional palette values', () => {
@@ -539,7 +571,7 @@ keybind =
       expect(output).not.toContain('keybind');
     });
 
-    it('should omit imported known values that match Ghostty defaults', () => {
+    it('should keep imported known values that match Ghostty defaults', () => {
       const configString = `
 font-size = 13
 desktop-notifications = true
@@ -554,14 +586,18 @@ unknown-option = true
 
       const state = getStoreState();
       expect(state.config).toEqual({
+        'font-size': 13,
+        'desktop-notifications': true,
+        'cursor-style': 'block',
+        'font-synthetic-style': 'bold,italic,bold-italic',
         'unknown-option': 'true',
       });
 
       const output = useConfigStore.getState().exportConfig();
-      expect(output).not.toContain('font-size');
-      expect(output).not.toContain('desktop-notifications');
-      expect(output).not.toContain('cursor-style');
-      expect(output).not.toContain('font-synthetic-style');
+      expect(output).toContain('font-size = 13');
+      expect(output).toContain('desktop-notifications = true');
+      expect(output).toContain('cursor-style = block');
+      expect(output).toContain('font-synthetic-style = bold,italic,bold-italic');
       expect(output).toContain('unknown-option = true');
       expect(output).toContain(
         '# Warning: contains 1 option outside this schema target; validate with your Ghostty build.'
@@ -587,13 +623,9 @@ unknown-option = true
       expect(output).not.toContain('outside this schema target');
     });
 
-    it('should not export default values', () => {
-      act(() => {
-        useConfigStore.getState().setValue('font-size', 13); // default
-      });
-
-      const output = useStoreState().exportConfig();
-      expect(output).not.toContain('font-size');
+    it('should export nothing for options nobody set', () => {
+      const settings = getStoreState().exportConfig().split('\n').filter((line) => line && !line.startsWith('#'));
+      expect(settings).toEqual([]);
     });
 
     it('should include theme comment if set', () => {
@@ -764,6 +796,56 @@ unknown-option = true
       expect(getStoreState().config).toEqual({ 'font-size': 16 });
     });
 
+    it('should restore the theme name along with the values it came with', () => {
+      resetHistoryAndConfig();
+      const store = () => useConfigStore.getState();
+      act(() => {
+        store().loadConfig({ background: '#111111' }, 'Dracula');
+        store().loadConfig({ background: '#222222' }, 'Nord');
+        store().setValue('background', '#333333');
+      });
+      expect(store().appliedTheme).toBeNull();
+
+      const seen: Array<[unknown, string | null]> = [];
+      const step = (move: 'undo' | 'redo') => {
+        act(() => store()[move]());
+        seen.push([store().config.background, store().appliedTheme]);
+      };
+      step('undo');
+      expect(store().exportConfig()).toContain('# Theme: Nord');
+      step('undo');
+      step('undo');
+      expect(store().exportConfig()).not.toContain('# Theme:');
+      step('redo');
+      step('redo');
+      step('redo');
+      expect(seen).toEqual([
+        ['#222222', 'Nord'],
+        ['#111111', 'Dracula'],
+        [undefined, null],
+        ['#111111', 'Dracula'],
+        ['#222222', 'Nord'],
+        ['#333333', null],
+      ]);
+    });
+
+    it('should bring the theme name back after a reset or an import', () => {
+      const store = () => useConfigStore.getState();
+      for (const change of [
+        () => store().resetAll(),
+        () => store().resetValue('background'),
+        () => store().resetValues(['background']),
+        () => store().applyImportedCandidate({ 'font-size': 18 }),
+      ]) {
+        resetHistoryAndConfig();
+        act(() => store().loadConfig({ background: '#111111' }, 'Dracula'));
+        act(change);
+        expect(store().appliedTheme).toBeNull();
+        act(() => store().undo());
+        expect(store().appliedTheme).toBe('Dracula');
+      }
+    });
+
     it('should not record undo and redo applications themselves', () => {
       resetHistoryAndConfig();
       act(() => {
@@ -805,7 +887,7 @@ unknown-option = true
         state.setValue('font-size', 16);
         state.resetValue('cursor-style');
         state.loadConfig({ 'font-size': 16 });
-        state.applyImportedCandidate({ 'font-size': 16, 'cursor-style': 'block' });
+        state.applyImportedCandidate({ 'font-size': 16, 'copy-on-select': '' });
       });
 
       expect(getStoreState().config).toEqual({ 'font-size': 16 });
@@ -954,11 +1036,6 @@ unknown-option = true
   });
 });
 
-// Helper to avoid repeating getStoreState
-function useStoreState() {
-  return useConfigStore.getState();
-}
-
 describe('resetValues', () => {
   beforeEach(() => {
     act(() => {
@@ -971,12 +1048,12 @@ describe('resetValues', () => {
     act(() => {
       useConfigStore.getState().setValue('font-size', 16);
       useConfigStore.getState().setValue('cursor-style', 'bar');
-      useConfigStore.getState().setValue('window-padding-x', 12);
+      useConfigStore.getState().setValue('window-padding-x', '12');
       useHistoryStore.getState().clear();
       useConfigStore.getState().resetValues(['font-size', 'cursor-style']);
     });
 
-    expect(useConfigStore.getState().config).toEqual({ 'window-padding-x': 12 });
+    expect(useConfigStore.getState().config).toEqual({ 'window-padding-x': '12' });
     expect(useHistoryStore.getState().past).toHaveLength(1);
 
     act(() => {
@@ -985,7 +1062,7 @@ describe('resetValues', () => {
     expect(useConfigStore.getState().config).toMatchObject({
       'font-size': 16,
       'cursor-style': 'bar',
-      'window-padding-x': 12,
+      'window-padding-x': '12',
     });
   });
 
