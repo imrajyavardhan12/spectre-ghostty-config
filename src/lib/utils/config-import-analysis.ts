@@ -44,6 +44,7 @@ export type ImportDiagnosticCode =
   | "invalid-number"
   | "invalid-limit"
   | "invalid-escape"
+  | "invalid-padding"
   | "unsupported-number-form"
   | "unsupported-number-range"
   | "number-out-of-range"
@@ -595,7 +596,11 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
           const validation = validateConfigValue(option, value);
           if (!validation.valid) {
             rejectValue(
-              key === "selection-word-chars" ? "invalid-escape" : "invalid-limit",
+              key === "selection-word-chars"
+                ? "invalid-escape"
+                : key.startsWith("window-padding-")
+                  ? "invalid-padding"
+                  : "invalid-limit",
               validation.errors.join(" ")
             );
             return;

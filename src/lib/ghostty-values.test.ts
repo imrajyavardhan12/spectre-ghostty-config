@@ -144,6 +144,31 @@ describe("a saved number the option can't hold", () => {
   });
 });
 
+describe("window padding saved by an earlier version", () => {
+  it.each(["10%", "2.5", "2px", "2,", "1,2,3"])("clears %j, which Ghostty can't read", (value) => {
+    const saved = { "window-padding-x": value, "window-padding-y": value, "font-size": 14 };
+    expect({ ...normalizeConfigValues(saved) }).toEqual({ "font-size": 14 });
+    const shared = validateSharedConfig(saved);
+    expect({ ...shared.config }).toEqual({ "font-size": 14 });
+    expect(shared.dropped.map(({ key }) => key)).toEqual(["window-padding-x", "window-padding-y"]);
+  });
+
+  // Presets stored padding as numbers until June 2026.
+  it("reads a number as the text it stands for", () => {
+    const saved = { "window-padding-x": 16, "window-padding-y": 0 };
+    const text = { "window-padding-x": "16", "window-padding-y": "0" };
+    expect({ ...normalizeConfigValues(saved) }).toEqual(text);
+    expect({ ...validateSharedConfig(saved).config }).toEqual(text);
+    expect({ ...normalizeConfigValues({ "window-padding-x": 2.5 }) }).toEqual({});
+    expect({ ...validateSharedConfig({ "window-padding-x": -1 }).config }).toEqual({});
+  });
+
+  it.each(["0", "12", "2,4", " 2 , 4 "])("keeps %j as written", (value) => {
+    expect({ ...normalizeConfigValues({ "window-padding-x": value }) }).toEqual({ "window-padding-x": value });
+    expect({ ...validateSharedConfig({ "window-padding-x": value }).config }).toEqual({ "window-padding-x": value });
+  });
+});
+
 describe("selection-word-chars", () => {
   const id = "selection-word-chars";
 
