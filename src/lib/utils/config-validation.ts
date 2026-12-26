@@ -1,5 +1,6 @@
-import type { ConfigOption } from "@/lib/schema/types";
+import type { ConfigOption, NumberOption } from "@/lib/schema/types";
 import { isGhosttyColorText, trimGhosttyColorText } from "@/lib/utils/ghostty-color";
+import { isValidWordChars } from "@/lib/utils/word-chars";
 
 export interface ConfigValidationResult {
   valid: boolean;
@@ -179,7 +180,15 @@ function validateDurationValue(value: unknown): ConfigValidationResult {
   return sawPart ? valid(input) : invalid(["Enter a duration value."]);
 }
 
-function validateNumberValue(option: ConfigOption, value: unknown): ConfigValidationResult {
+/** The whole numbers an integer option's Zig type holds, as far as JavaScript counts exactly; null for floats. */
+export function integerRange(option: NumberOption): { min: number; max: number } | null {
+  if (option.numberKind === "float") return null;
+  const signed = option.numberKind === "signed-integer";
+  const max = Math.min(2 ** (signed ? option.integerBits - 1 : option.integerBits) - 1, Number.MAX_SAFE_INTEGER);
+  return { min: signed ? Math.max(-max - 1, Number.MIN_SAFE_INTEGER) : 0, max };
+}
+
+function validateNumberValue(option: NumberOption, value: unknown): ConfigValidationResult {
   const numericValue = typeof value === "number"
     ? value
     : typeof value === "string" && value.trim() !== ""
@@ -190,38 +199,47 @@ function validateNumberValue(option: ConfigOption, value: unknown): ConfigValida
     return invalid(["Enter a valid number."]);
   }
 
+  // Ghostty clamps a number its type can hold, but rejects the line for one it can't.
+  const range = integerRange(option);
+  if (range && (!Number.isInteger(numericValue) || numericValue < range.min || numericValue > range.max)) {
+    return invalid([`Use a whole number from ${range.min} to ${range.max}.`]);
+  }
+
   const warnings: string[] = [];
 
-  if (option.type === "number") {
-    if (option.min !== undefined && numericValue < option.min) {
-      warnings.push(`Ghostty will clamp values below ${option.min} up to ${option.min}.`);
-    }
+  if (option.min !== undefined && numericValue < option.min) {
+    warnings.push(`Ghostty will clamp values below ${option.min} up to ${option.min}.`);
+  }
 
-    if (option.max !== undefined && numericValue > option.max) {
-      warnings.push(`Ghostty will clamp values above ${option.max} down to ${option.max}.`);
-    }
+  if (option.max !== undefined && numericValue > option.max) {
+    warnings.push(`Ghostty will clamp values above ${option.max} down to ${option.max}.`);
   }
 
   return valid(numericValue, warnings);
 }
 
-// Options typed as Ghostty's `Limit`: the exact word `unlimited`, or what Zig's
-// `parseInt(usize, input, 0)` accepts: an optional sign (a minus only on zero), a decimal, 0x, 0o
-// or 0b number with underscores between digits, and no surrounding whitespace.
-const LIMIT_STRING_OPTIONS = new Set(["scrollback-limit-lines"]);
-const LIMIT_PATTERN =
+// What Zig's `parseInt` with base 0 accepts: an optional sign (a minus only on zero when unsigned), a
+// decimal, 0x, 0o or 0b number with underscores between digits, and no surrounding whitespace.
+const INTEGER_PATTERN =
   /^[+-]?(?:0[xX][0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|0[oO][0-7]+(?:_+[0-7]+)*|0[bB][01]+(?:_+[01]+)*|[0-9]+(?:_+[0-9]+)*)$/;
+
+/** The integer Zig reads from this text, or null when it isn't one. The caller checks the range. */
+export function parseZigInteger(text: string): bigint | null {
+  if (!INTEGER_PATTERN.test(text)) return null;
+  // BigInt reads a prefixed number and a decimal with leading zeros the way Zig does.
+  const digits = BigInt(text.replace(/^[+-]/, "").replaceAll("_", ""));
+  return text.startsWith("-") ? -digits : digits;
+}
+
+// Options typed as Ghostty's `Limit`: a usize, or the exact word `unlimited`.
+const LIMIT_STRING_OPTIONS = new Set(["scrollback-limit-lines"]);
 const USIZE_MAX = (BigInt(1) << BigInt(64)) - BigInt(1);
 
 /** Whether Ghostty's Limit parser takes this text; an empty value just means unset. */
 export function isValidLimitText(text: string): boolean {
   if (text === "" || text === "unlimited") return true;
-  if (!LIMIT_PATTERN.test(text)) return false;
-  const negative = text.startsWith("-");
-  const digits = text.replace(/^[+-]/, "").replaceAll("_", "");
-  // BigInt reads a prefixed number and a decimal with leading zeros the way Zig does.
-  const value = BigInt(digits);
-  return negative ? value === BigInt(0) : value <= USIZE_MAX;
+  const value = parseZigInteger(text);
+  return value !== null && value >= BigInt(0) && value <= USIZE_MAX;
 }
 
 function validateLimitValue(value: unknown): ConfigValidationResult {
@@ -229,10 +247,44 @@ function validateLimitValue(value: unknown): ConfigValidationResult {
   return isValidLimitText(value) ? valid(value) : invalid(["Use a whole number or unlimited."]);
 }
 
+function validateWordCharsValue(value: unknown): ConfigValidationResult {
+  return typeof value === "string" && isValidWordChars(value)
+    ? valid(value)
+    : invalid(["A backslash must start an escape: \\\\ \\t \\n \\r \\' \\\" \\xNN or \\u{NNNN}."]);
+}
+
+// Options typed as Ghostty's `WindowPadding`: one number for both sides, or two split at the first
+// comma, with spaces and tabs around each. Each is read with Zig's `parseInt(u32, input, 10)`, so
+// decimals are invalid, while a sign (a minus only on zero) and underscores between digits are fine.
+export const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
+const PADDING_NUMBER_PATTERN = /^(?:\+?[0-9]+(?:_+[0-9]+)*|-0+(?:_+0+)*)$/;
+const U32_MAX = 2 ** 32 - 1;
+
+function isValidPaddingNumber(text: string): boolean {
+  // Ghostty trims the same characters around a color.
+  const digits = trimGhosttyColorText(text);
+  return PADDING_NUMBER_PATTERN.test(digits) && Number(digits.replaceAll("_", "")) <= U32_MAX;
+}
+
+/** Whether Ghostty can read this text as a padding option's value; an empty value just means unset. */
+export function isValidPaddingText(text: string): boolean {
+  const parts = text.split(",");
+  return text === "" || (parts.length <= 2 && parts.every(isValidPaddingNumber));
+}
+
+function validatePaddingValue(option: ConfigOption, value: unknown): ConfigValidationResult {
+  const sides = option.id === "window-padding-x" ? "left,right" : "top,bottom";
+  const message = `Use one whole number of points, or two separated by a comma (${sides}).`;
+  return typeof value === "string" && isValidPaddingText(value) ? valid(value) : invalid([message]);
+}
+
 export function validateConfigValue(option: ConfigOption, value: unknown): ConfigValidationResult {
   switch (option.type) {
     case "string":
-      return LIMIT_STRING_OPTIONS.has(option.id) ? validateLimitValue(value) : valid(value);
+      if (option.id === "selection-word-chars") return validateWordCharsValue(value);
+      if (LIMIT_STRING_OPTIONS.has(option.id)) return validateLimitValue(value);
+      if (PADDING_OPTIONS.has(option.id)) return validatePaddingValue(option, value);
+      return valid(value);
     case "color":
       return validateColorValue(option, value);
     case "duration":

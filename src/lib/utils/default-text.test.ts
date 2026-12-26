@@ -15,12 +15,29 @@ describe("formatDefaultText", () => {
   });
 
   it("shows numbers and enum values as written", () => {
-    expect(defaultTextFor("font-size")).toBe("13");
+    expect(defaultTextFor("window-padding-x")).toBe("2");
   });
 
   it("shows an enum default as the label the control shows", () => {
     expect(defaultTextFor("cursor-style")).toBe("Block");
     expect(defaultTextFor("window-subtitle")).toBe("None");
+  });
+
+  it("names the platforms when Ghostty's default differs between them", () => {
+    expect(defaultTextFor("font-size")).toBe("13 on macOS, 12 elsewhere");
+    expect(defaultTextFor("quit-after-last-window-closed")).toBe("on for Linux, off elsewhere");
+  });
+
+  it("names Ghostty's default when the control stays empty", () => {
+    expect(defaultTextFor("background")).toBe("#282c34");
+    expect(defaultTextFor("gtk-quick-terminal-namespace")).toBe("ghostty-quick-terminal");
+    expect(defaultTextFor("shell-integration-features")).toBe("cursor,no-sudo,title,path");
+  });
+
+  it("shows no default for options Ghostty leaves unset", () => {
+    expect(defaultTextFor("window-position-x")).toBeNull();
+    expect(defaultTextFor("macos-option-as-alt")).toBeNull();
+    expect(defaultTextFor("auto-update")).toBeNull();
   });
 
   it("quotes selection-word-chars so its whitespace is visible", () => {

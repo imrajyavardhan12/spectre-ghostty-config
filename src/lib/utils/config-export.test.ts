@@ -141,4 +141,9 @@ future-option = "second = value"
     expect(output).not.toContain('\r');
     expect(Object.keys(analyzeGhosttyConfig(output).candidateConfig)).toEqual(['font-size']);
   });
+
+  it("keeps outer quotes that belong to the value, also around a line separator", () => {
+    const value = '"title:Hi\u2028,action:reset"';
+    expect(exportGhosttyConfig({ "command-palette-entry": [value] })).toContain(`command-palette-entry = "${value}"`);
+  });
 });

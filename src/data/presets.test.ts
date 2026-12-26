@@ -4,7 +4,7 @@ import { allOptions } from '@/data/ghostty-options';
 import type { ConfigOption, StringOption } from '@/lib/schema/types';
 import { validateKeybind } from '@/lib/utils/keybind-validation';
 import { validateConfigValue } from '@/lib/utils/config-validation';
-import { normalizeConfigValues } from '@/lib/utils/config-normalization';
+import { getDefaultValue } from '@/lib/utils/config-options';
 import { analyzeKeybindConflicts, findDefaultKeybindOverrides } from '@/lib/utils/keybind-conflicts';
 import { GHOSTTY_DEFAULT_KEYBINDS } from '@/data/ghostty-default-keybinds';
 import { GHOSTTY_BUILTIN_THEMES } from '@/data/ghostty-builtin-themes';
@@ -228,8 +228,8 @@ describe('preset quality gate', () => {
       });
 
       it('sets no value equal to Ghostty\'s default', () => {
-        const effective = normalizeConfigValues(preset.config);
-        expect(Object.keys(preset.config).filter(key => !(key in effective))).toEqual([]);
+        const redundant = Object.entries(preset.config).filter(([key, value]) => value === getDefaultValue(key));
+        expect(redundant).toEqual([]);
       });
 
       it('uses keybinds that are valid, effective, and keep Ghostty\'s defaults', () => {

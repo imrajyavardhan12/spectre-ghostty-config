@@ -2,14 +2,16 @@
 
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Check, Clock, Copy, Download, Link2, Loader2, ShieldAlert, TriangleAlert } from "lucide-react";
+import { ArrowRight, Check, Clock, Copy, Download, Link2, Loader2, TriangleAlert } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { UtilityActions } from "@/components/layout/UtilityActions";
 import { UtilityPage } from "@/components/layout/UtilityPage";
 import { ConfigListing } from "@/components/share/ConfigListing";
+import { SensitiveSettingsNotice } from "@/components/share/SensitiveSettingsNotice";
 import { Button } from "@/components/ui/button";
 import { getConfigFromUrl, summarizeDroppedSettings } from "@/lib/utils/url-share";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
+import { downloadConfigFile } from "@/lib/utils/download-config";
 import { useConfigStore } from "@/lib/store/config-store";
 import { getConfigOption } from "@/lib/utils/config-options";
 import {
@@ -19,14 +21,6 @@ import {
   shortGhosttyVersion,
 } from "@/lib/ghostty-versions";
 import { findSensitiveSettings } from "@/lib/security/sensitive-options";
-
-const SENSITIVE_VALUE_PREVIEW_LENGTH = 160;
-
-function previewValue(value: string): string {
-  return value.length > SENSITIVE_VALUE_PREVIEW_LENGTH
-    ? `${value.slice(0, SENSITIVE_VALUE_PREVIEW_LENGTH)}…`
-    : value;
-}
 
 const NOTE_CLASS = "flex gap-2.5 rounded-[9px] border px-3.5 py-3 text-[13px] leading-normal";
 
@@ -55,10 +49,17 @@ function SharePageContent() {
   const router = useRouter();
   const [copyState, setCopyState] = useState<"idle" | "copied" | "failed">("idle");
   const resetTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const copyRequestId = useRef(0);
   const loadConfig = useConfigStore((state) => state.loadConfig);
   const targetVersion = useConfigStore((state) => state.targetVersion);
 
-  useEffect(() => () => clearTimeout(resetTimer.current), []);
+  useEffect(
+    () => () => {
+      copyRequestId.current += 1;
+      clearTimeout(resetTimer.current);
+    },
+    []
+  );
 
   const sharedConfig = useMemo(() => getConfigFromUrl(searchParams), [searchParams]);
 
@@ -95,23 +96,21 @@ function SharePageContent() {
     () => (sharedConfig ? findSensitiveSettings(sharedConfig.config) : []),
     [sharedConfig]
   );
-  const runsPrograms = sensitiveSettings.some((setting) => setting.reason === "runs-program");
-  const programKeys = useMemo(
-    () => new Set(sensitiveSettings.filter((setting) => setting.reason === "runs-program").map((setting) => setting.key)),
-    [sensitiveSettings]
-  );
 
   if (!sharedConfig) {
     return <InvalidShareLink corrupted={Boolean(searchParams.get("c"))} />;
   }
 
   const handleCopy = async () => {
+    const requestId = ++copyRequestId.current;
     clearTimeout(resetTimer.current);
     try {
       await navigator.clipboard.writeText(configString);
+      if (requestId !== copyRequestId.current) return;
       setCopyState("copied");
       resetTimer.current = setTimeout(() => setCopyState("idle"), 2000);
     } catch {
+      if (requestId !== copyRequestId.current) return;
       // Denied permission or an insecure context: say so rather than look like nothing happened.
       setCopyState("failed");
       resetTimer.current = setTimeout(() => setCopyState("idle"), 8000);
@@ -119,15 +118,7 @@ function SharePageContent() {
   };
 
   const handleDownload = () => {
-    const blob = new Blob([configString], { type: "application/octet-stream" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "config";
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
+    downloadConfigFile(configString);
   };
 
   const handleOpenInEditor = () => {
@@ -173,32 +164,12 @@ function SharePageContent() {
               </div>
             )}
             {sensitiveSettings.length > 0 && (
-              <section
-                aria-labelledby="sensitive-settings-heading"
-                className={`${NOTE_CLASS} border-destructive-border bg-destructive-soft text-destructive-foreground`}
-              >
-                <ShieldAlert className="mt-px size-4 shrink-0" aria-hidden="true" />
-                <div className="min-w-0 flex-1">
-                  <h2 id="sensitive-settings-heading" className="font-semibold">
-                    {runsPrograms
-                      ? "This config runs programs or changes security settings"
-                      : "This config changes security settings"}
-                  </h2>
-                  <p className="mt-[3px]">
-                    Review these values before using a config from someone else, and only use it if you trust who sent the link.
-                  </p>
-                  <ul className="mt-2 space-y-1 font-mono text-xs break-all">
-                    {sensitiveSettings.flatMap((setting) =>
-                      setting.values.map((value, index) => (
-                        <li key={`${setting.key}-${index}`}>
-                          <span className="opacity-80">{setting.key} = </span>
-                          <span>{previewValue(value)}</span>
-                        </li>
-                      ))
-                    )}
-                  </ul>
-                </div>
-              </section>
+              <SensitiveSettingsNotice
+                settings={sensitiveSettings}
+                headingId="sensitive-settings-heading"
+                headingLevel="h2"
+                advice="Review these values before using a config from someone else, and only use it if you trust who sent the link."
+              />
             )}
             {newerSharedOptions.length > 0 && (
               <div role="note" className={`${NOTE_CLASS} border-border bg-card text-muted-foreground`}>
@@ -238,7 +209,7 @@ function SharePageContent() {
           {copyState === "copied" && "Config copied to the clipboard"}
         </div>
 
-        <ConfigListing config={configString} programKeys={programKeys} newerKeys={newerKeys} />
+        <ConfigListing config={configString} sensitiveSettings={sensitiveSettings} newerKeys={newerKeys} />
 
         <p className="text-[13px] text-muted-foreground">
           Save this file as <span className="font-mono text-foreground">~/.config/ghostty/config</span>, then reload Ghostty.

@@ -7,6 +7,7 @@ import {
   resolveRenamedKey,
 } from "@/lib/utils/config-options";
 import { normalizePaletteEntries } from "@/lib/utils/palette";
+import { repairSavedValue } from "@/lib/utils/saved-values";
 
 export function createConfigValues(): ConfigValues {
   return Object.create(null) as ConfigValues;
@@ -20,14 +21,12 @@ function normalizeValue(key: string, value: unknown): unknown {
   // An option that grew from a boolean into an enum (window-padding-balance in
   // Ghostty 1.4) keeps true and false as choices, but saved state and older
   // share links hold real booleans.
-  if (typeof value === "boolean") {
-    const option = getConfigOption(key);
-    if (option?.type === "enum" && option.options.some((choice) => choice.value === String(value))) {
-      return String(value);
-    }
+  const option = getConfigOption(key);
+  if (typeof value === "boolean" && option?.type === "enum" && option.options.some((choice) => choice.value === String(value))) {
+    return String(value);
   }
 
-  return Array.isArray(value) ? [...value] : value;
+  return Array.isArray(value) ? [...value] : repairSavedValue(option, value);
 }
 
 function valuesEqual(a: unknown, b: unknown): boolean {
@@ -38,29 +37,18 @@ function valuesEqual(a: unknown, b: unknown): boolean {
   return a === b;
 }
 
-function shouldStoreValue(key: string, value: unknown): boolean {
-  const defaultValue = getDefaultValue(key);
-
-  if (defaultValue === undefined) {
-    return true;
-  }
-
-  // The default differs between Ghostty releases, so an explicit value equal to it is still a choice.
-  if (getConfigOption(key)?.defaultChangedIn) {
-    return true;
-  }
-
-  if (valuesEqual(value, defaultValue) || (value === "" && defaultValue === "")) {
-    return false;
-  }
-
-  if (Array.isArray(value) && value.length === 0 && isRepeatableOption(key)) {
-    return false;
-  }
-
-  return true;
+/**
+ * Values that say "leave this to Ghostty", which a config expresses by not setting the option.
+ * Equality with the default is deliberately not one of them: defaults differ between Ghostty
+ * releases and platforms, so dropping an explicit choice could change what Ghostty does.
+ */
+function isUnset(key: string, value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (value === "") return getDefaultValue(key) === "";
+  return Array.isArray(value) && value.length === 0 && isRepeatableOption(key);
 }
 
+/** The canonical form of a config: current option ids, normalized values, only what was explicitly set. */
 export function normalizeConfigValues(config: ConfigValues): ConfigValues {
   const normalized = createConfigValues();
 
@@ -70,7 +58,7 @@ export function normalizeConfigValues(config: ConfigValues): ConfigValues {
     const key = resolveRenamedKey(rawKey);
     const normalizedValue = normalizeValue(key, value);
 
-    if (shouldStoreValue(key, normalizedValue)) {
+    if (!isUnset(key, normalizedValue)) {
       normalized[key] = normalizedValue;
     }
   }

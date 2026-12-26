@@ -1,6 +1,6 @@
 'use client';
 
-import { StrictMode } from 'react';
+import { Activity, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { useConfigStore } from '@/lib/store/config-store';
@@ -149,7 +149,56 @@ describe('GhosttyPreview lifecycle', () => {
     expect(live()).toHaveLength(0);
   });
 
-  it('applies configured background color and opacity to the preview window', async () => {
+  // Fast Refresh and <Activity> run every effect's cleanup and then the effects again, but keep state and
+  // refs. The cleanup disposes the terminal, so the preview has to notice that it needs a new one.
+  describe('when effects re-run with state kept', () => {
+    const preview = (mode: 'visible' | 'hidden') => (
+      <Activity mode={mode}>
+        <GhosttyPreview />
+      </Activity>
+    );
+
+    it('creates the terminal again after a live preview is torn down', async () => {
+      const { rerender } = render(preview('visible'));
+      await screen.findByText('Live — updates as you edit');
+
+      rerender(preview('hidden'));
+      expect(mocks.terminalInstances[0].dispose).toHaveBeenCalledTimes(1);
+      rerender(preview('visible'));
+
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(2));
+      expect(mocks.terminalInstances[1].dispose).not.toHaveBeenCalled();
+      expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+    });
+
+    it('starts over when it is torn down while still loading', async () => {
+      mocks.initGhosttyMock.mockImplementationOnce(() => new Promise<void>(() => undefined));
+      const { rerender } = render(preview('visible'));
+      await waitFor(() => expect(mocks.initGhosttyMock).toHaveBeenCalledTimes(1));
+
+      rerender(preview('hidden'));
+      rerender(preview('visible'));
+
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+      expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+    });
+  });
+
+  it('starts from Ghostty\'s own colors when none are set', async () => {
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+
+    expect(mocks.terminalInstances[0].options.theme).toMatchObject({
+      background: '#282c34',
+      foreground: '#ffffff',
+      red: '#cc6666',
+    });
+    const title = screen.getByText(/^Ghostty Preview/);
+    expect(title.closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+    expect(title).toHaveStyle({ color: '#ffffff' });
+  });
+
+  it('fades only the background with background-opacity, not the text', async () => {
     act(() => {
       useConfigStore.getState().setValue('background', '#123456');
       useConfigStore.getState().setValue('background-opacity', 0.5);
@@ -161,10 +210,17 @@ describe('GhosttyPreview lifecycle', () => {
     const previewWindow = screen
       .getByText(/^Ghostty Preview/)
       .closest('.rounded-xl');
-    expect(previewWindow).toHaveStyle({
-      backgroundColor: '#123456',
-      opacity: '0.5',
+    // Halfway between #123456 and the page behind it, in the window and in the terminal.
+    expect(previewWindow).toHaveStyle({ backgroundColor: '#132536' });
+    expect((previewWindow as HTMLElement).style.opacity).toBe('');
+    expect(mocks.terminalInstances[0].options.theme).toMatchObject({
+      background: '#132536',
+      foreground: '#ffffff',
     });
+    // Inverse text keeps the full background color.
+    await waitFor(() =>
+      expect(mocks.terminalInstances[0].write).toHaveBeenCalledWith(expect.stringContaining('\x1b[38;2;18;52;86;48;2;255;255;255mInverse'))
+    );
   });
 
   it('paints the preview window with the color forms of Ghostty 1.4 as CSS can read them', async () => {
@@ -220,7 +276,7 @@ describe('GhosttyPreview lifecycle', () => {
     expect(mocks.terminalInstances[1].options.fontSize).toBe(16);
   });
 
-  it('does not recreate the terminal when non-previewed options or wrapper-only opacity change', async () => {
+  it('does not recreate the terminal when non-previewed options change', async () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
 
@@ -228,7 +284,6 @@ describe('GhosttyPreview lifecycle', () => {
       useConfigStore.getState().setValue('scrollback-limit-bytes', 100_000_000);
       useConfigStore.getState().setValue('font-style', 'Bold');
       useConfigStore.getState().setValue('keybind', ['ctrl+a=new_tab']);
-      useConfigStore.getState().setValue('background-opacity', 0.75);
     });
 
     // Wait past the 300 ms debounce window to confirm no rebuild is scheduled.
@@ -238,11 +293,6 @@ describe('GhosttyPreview lifecycle', () => {
 
     expect(mocks.terminalInstances).toHaveLength(1);
     expect(mocks.terminalInstances[0].dispose).not.toHaveBeenCalled();
-
-    const previewWindow = screen
-      .getByText(/^Ghostty Preview/)
-      .closest('.rounded-xl');
-    expect(previewWindow).toHaveStyle({ opacity: '0.75' });
 
     // A mapped option still triggers a rebuild.
     act(() => {

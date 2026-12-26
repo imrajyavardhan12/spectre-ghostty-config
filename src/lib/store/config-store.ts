@@ -3,7 +3,7 @@ import { persist } from "zustand/middleware";
 import { useState, useEffect } from "react";
 import type { ConfigValues } from "@/lib/schema/types";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
-import { getDefaultValue } from "@/lib/utils/config-options";
+import { getConfigOption, getDefaultValue } from "@/lib/utils/config-options";
 import {
   configValuesEqual,
   createConfigValues,
@@ -12,12 +12,12 @@ import {
 import { isThemeConfigKey } from "@/lib/utils/theme-config";
 import { GHOSTTY_COMPATIBILITY_VERSION } from "@/lib/compatibility";
 import { isKnownGhosttyRelease } from "@/lib/ghostty-versions";
-import { useHistoryStore } from "@/lib/store/history-store";
+import { useHistoryStore, type HistorySnapshot } from "@/lib/store/history-store";
 
 export type { ConfigValues };
 
 interface ConfigStore {
-  // Current config values (user-modified values only)
+  // Explicitly set values only. A key stays until it is reset, even when its value is Ghostty's default.
   config: ConfigValues;
   
   // Current applied theme name (for export comment)
@@ -42,8 +42,8 @@ interface ConfigStore {
   setAppliedTheme: (themeName: string | null) => void;
   setTargetVersion: (version: string) => void;
   setHideUnsupported: (hide: boolean) => void;
-  /** Replace config without recording (undo/redo internals only). */
-  restoreSnapshot: (snapshot: ConfigValues) => void;
+  /** Replace config and theme name without recording (undo/redo internals only). */
+  restoreSnapshot: (snapshot: HistorySnapshot) => void;
   /** Undo the last recorded mutation; no-op with empty history. */
   undo: () => void;
   /** Redo the last undone mutation; no-op with empty redo stack. */
@@ -51,6 +51,7 @@ interface ConfigStore {
 
   // Computed helpers
   getValue: (key: string) => unknown;
+  /** Whether the option is explicitly set, whatever its value. */
   isModified: (key: string) => boolean;
   getDiff: () => ConfigValues;
   exportConfig: () => string;
@@ -59,9 +60,9 @@ interface ConfigStore {
 
 // History records only real changes: a no-op mutation would add an empty
 // undo step and discard the redo stack.
-function recordIfChanged(current: ConfigValues, next: ConfigValues, key?: string): boolean {
-  if (configValuesEqual(current, next)) return false;
-  useHistoryStore.getState().record(current, key);
+function recordIfChanged({ config, appliedTheme }: HistorySnapshot, next: ConfigValues, key?: string): boolean {
+  if (configValuesEqual(config, next)) return false;
+  useHistoryStore.getState().record({ config, appliedTheme }, key);
   return true;
 }
 
@@ -75,8 +76,14 @@ export const useConfigStore = create<ConfigStore>()(
 
       setValue: (key: string, value: unknown) => {
         const { config, appliedTheme } = get();
+        // An unset option's control shows the default. Picking what it already shows (the selected
+        // segment or icon, a stepper at its limit) changes nothing, so it must not set the option.
+        // Unless the default varies (`defaultText`): then the shown value may not be this user's default.
+        const option = getConfigOption(key);
+        if (!(key in config) && value === option?.default && !option?.defaultText) return;
+
         const newConfig = normalizeConfigValues({ ...config, [key]: value });
-        if (!recordIfChanged(config, newConfig, key)) return;
+        if (!recordIfChanged(get(), newConfig, key)) return;
 
         set({
           config: newConfig,
@@ -90,7 +97,7 @@ export const useConfigStore = create<ConfigStore>()(
         delete newConfig[key];
         // Keyless on purpose: removals stand alone and never coalesce with
         // neighboring value sets, so set-then-reset recovers the set value.
-        if (!recordIfChanged(config, newConfig)) return;
+        if (!recordIfChanged(get(), newConfig)) return;
 
         set({
           config: newConfig,
@@ -100,7 +107,7 @@ export const useConfigStore = create<ConfigStore>()(
 
       resetAll: () => {
         const newConfig = createConfigValues();
-        recordIfChanged(get().config, newConfig);
+        recordIfChanged(get(), newConfig);
         set({ config: newConfig, appliedTheme: null });
       },
       
@@ -108,7 +115,7 @@ export const useConfigStore = create<ConfigStore>()(
         const { config, appliedTheme } = get();
         const newConfig = normalizeConfigValues(config);
         for (const key of keys) delete newConfig[key];
-        if (!recordIfChanged(config, newConfig)) return false;
+        if (!recordIfChanged(get(), newConfig)) return false;
 
         set({
           config: newConfig,
@@ -149,29 +156,27 @@ export const useConfigStore = create<ConfigStore>()(
 
       loadConfig: (newConfig: ConfigValues, themeName?: string) => {
         const normalized = normalizeConfigValues(newConfig);
-        recordIfChanged(get().config, normalized);
+        recordIfChanged(get(), normalized);
         set({ config: normalized, appliedTheme: themeName || null });
       },
 
       applyImportedCandidate: (candidate: ConfigValues) => {
         const normalized = normalizeConfigValues(candidate);
-        recordIfChanged(get().config, normalized);
+        recordIfChanged(get(), normalized);
         set({ config: normalized, appliedTheme: null });
       },
 
-      restoreSnapshot: (snapshot: ConfigValues) => {
-        // Applied-theme metadata is preserved: undo/redo rewind values, and
-        // setValue already clears the theme only when a theme key changes.
-        set({ config: normalizeConfigValues(snapshot) });
+      restoreSnapshot: ({ config, appliedTheme }: HistorySnapshot) => {
+        set({ config: normalizeConfigValues(config), appliedTheme });
       },
 
       undo: () => {
-        const snapshot = useHistoryStore.getState().undo(get().config);
+        const snapshot = useHistoryStore.getState().undo(get());
         if (snapshot) get().restoreSnapshot(snapshot);
       },
 
       redo: () => {
-        const snapshot = useHistoryStore.getState().redo(get().config);
+        const snapshot = useHistoryStore.getState().redo(get());
         if (snapshot) get().restoreSnapshot(snapshot);
       },
 
@@ -242,6 +247,7 @@ export const useHasHydrated = () => {
   return hydrated;
 };
 
+/** Whether the option is explicitly set. A value equal to Ghostty's default still counts. */
 export const useIsModified = (key: string) => {
   const hydrated = useHasHydrated();
   const isInConfig = useConfigStore((state) => key in state.config);
