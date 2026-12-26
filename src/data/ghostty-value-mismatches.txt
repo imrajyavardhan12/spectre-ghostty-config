@@ -24,7 +24,7 @@ Spectre takes, Ghostty rejects:
   default
 
 f32 (font-size, background-image-opacity)
-Spectre rejects, Ghostty takes:
+Spectre rejects or doesn't know, Ghostty takes:
   1e400
   1e39
 
@@ -152,7 +152,7 @@ Spectre takes, Ghostty rejects:
   Light:Dracula,Dark:Nord
 
 f64 (minimum-contrast, cursor-opacity, background-opacity, unfocused-split-opacity, quick-terminal-animation-duration, bell-audio-volume, faint-opacity)
-Spectre rejects, Ghostty takes:
+Spectre rejects or doesn't know, Ghostty takes:
   1e400
 
 ScrollToBottom (scroll-to-bottom)
@@ -181,7 +181,7 @@ Spectre takes, Ghostty rejects:
   default
 
 MouseScrollMultiplier (mouse-scroll-multiplier)
-Spectre rejects, Ghostty takes:
+Spectre rejects or doesn't know, Ghostty takes:
   1e400
   precision:
   precision:1,
@@ -262,7 +262,7 @@ Spectre takes, Ghostty rejects:
   99999999999999999999s
 
 Duration (notify-on-command-finish-after, resize-overlay-duration, quit-after-last-window-closed-delay, undo-timeout)
-Spectre rejects, Ghostty takes:
+Spectre rejects or doesn't know, Ghostty takes:
   1h 0
 
 RepeatableStringMap (env)
@@ -285,53 +285,11 @@ Spectre takes, Ghostty rejects:
   https://.*=copy_to_clipboard
 
 Keybinds (keybind)
-Spectre takes, Ghostty rejects:
-  ctrl + a = new_tab
-  ctrl+a = new_tab
-  ctrl+a=nope
-  physical:a=new_tab
-  ctrl+a > b=new_tab
-  chain=nope
-  ctrl+a=goto_tab:-1
-  ctrl+a=goto_tab:x
-  ctrl+a=goto_tab:1.5
-  ctrl+a=goto_tab:0x1
-  ctrl+a=scroll_page_fractional:x
-  ctrl+a=scroll_page_lines:99999
-  ctrl+a=scroll_to_row:-5
-  ctrl+a=jump_to_prompt:99999
-  ctrl+a=resize_split:up, 10
-  ctrl+a=resize_split:up
-  ctrl+a=resize_split:10,up
-  ctrl+a=resize_split:up,-1
-  ctrl+a=resize_split:up,10,5
-  ctrl+a=crash:nope
-  ctrl+a=crash
-  ctrl+a=search
-  ctrl+a=navigate_search:up
-  ctrl+a=set_surface_title
-  ctrl+a=navigate_search
-  ctrl+a=scroll_to_row
-  ctrl+a=set_tab_title
-  ctrl+a=set_window_title
-  ctrl+a=copy_to_clipboard:text
-  ctrl+a=cursor_key:application
-  ctrl+a=cursor_key:normal
-
-Keybinds (keybind)
-Spectre rejects, Ghostty takes:
+Spectre rejects or doesn't know, Ghostty takes:
   ctrl+=new_tab
   ctrl=new_tab
-  ctrl+one=new_tab
-  ctrl+f25=new_tab
-  ctrl+catch_all=new_tab
-  catch_all=ignore
-  ctrl+a=new_split
-  ctrl+a=goto_split:top
-  ctrl+a=close_tab:this
-  ctrl+a=close_tab:other
-  ctrl+a=copy_to_clipboard:plain
-  ctrl+a=write_screen_file:open,html
+  ctrl=ignore
+  ctrl+unidentified=new_tab
 
 KeyRemapSet (key-remap)
 Spectre takes, Ghostty rejects:

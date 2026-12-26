@@ -21,6 +21,7 @@ import {
 import { getChoiceRemovedIn, shortGhosttyVersion } from "@/lib/ghostty-versions";
 import { parsePaletteEntryDetailed } from "@/lib/utils/palette";
 import { validateImportedKeybind } from "@/lib/utils/keybind-validation";
+import { readZigFloat } from "@/lib/utils/zig-numbers";
 
 export type ImportInstructionDisposition =
   | "retained"
@@ -167,9 +168,6 @@ const FALSE_BOOLEAN_TOKENS = new Set(["0", "f", "F", "false"]);
 // Ghostty's Limit type also takes the word `unlimited`.
 const UNLIMITED_NUMBER_OPTIONS = new Set(["scrollback-limit-bytes", "clipboard-write-limit-bytes"]);
 
-const FLOAT_PATTERN = /^[+-]?(?:(?:\d+(?:\.\d*)?)|(?:\.\d+))(?:[eE][+-]?\d+)?$/;
-// Float forms Ghostty reads that the editor has no way to show.
-const UNSUPPORTED_FLOAT_PATTERN = /^[+-]?(?:inf|infinity|nan|0x[0-9a-f]+(?:\.[0-9a-f]*)?(?:p[+-]?\d+)?)$/i;
 // Enums Ghostty also reads as a boolean, in any of its boolean spellings.
 const BOOLEAN_ENUM_OPTIONS = new Set(["window-decoration", "cursor-style-blink"]);
 // Two names Ghostty gives the same position.
@@ -230,18 +228,18 @@ function isValidMouseScrollMultiplier(value: string): boolean {
     const key = entry.slice(0, separator).trim();
     const rawNumber = entry.slice(separator + 1).trim();
     if (key !== "precision" && key !== "discrete") return false;
-    if (!FLOAT_PATTERN.test(rawNumber)) return false;
-    return Number.isFinite(Number(rawNumber));
+    const float = readZigFloat(rawNumber);
+    return float?.kind === "decimal" && Number.isFinite(Number(float.text));
   });
 }
 
 function parseNumber(option: NumberOption, value: string): NumberParseResult {
   if (option.numberKind === "float") {
-    if (UNSUPPORTED_FLOAT_PATTERN.test(value)) return { status: "unsupported-form" };
-    // Ghostty allows an underscore between digits.
-    const text = value.replace(/(?<=\d)_(?=\d)/g, "");
-    if (!FLOAT_PATTERN.test(text)) return { status: "invalid" };
-    const parsed = Number(text);
+    const float = readZigFloat(value);
+    if (!float) return { status: "invalid" };
+    // The editor has no way to show infinity or a hexadecimal fraction.
+    if (float.kind === "other") return { status: "unsupported-form" };
+    const parsed = Number(float.text);
     if (!Number.isFinite(parsed)) return { status: "invalid" };
     if (option.floatBits === 32 && !Number.isFinite(Math.fround(parsed))) {
       return { status: "invalid" };

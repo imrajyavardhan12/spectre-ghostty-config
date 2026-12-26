@@ -1,4 +1,5 @@
 import type { ConfigOption } from "@/lib/schema/types";
+import { findKeybindDelimiter } from "@/lib/utils/keybind-validation";
 import { integerRange, isValidPaddingText, PADDING_OPTIONS } from "@/lib/utils/config-validation";
 import { repairWordChars } from "@/lib/utils/word-chars";
 
@@ -26,4 +27,10 @@ export function repairSavedValue(option: ConfigOption | undefined, value: unknow
     return isValidPaddingText(text) ? text : undefined;
   }
   return value;
+}
+
+/** Up to 0.7.3 the action picker offered `text` for the format Ghostty calls `plain`, and Ghostty rejects the line. */
+export function repairSavedKeybind(entry: string): string {
+  const action = findKeybindDelimiter(entry) + 1;
+  return entry.slice(action) === "copy_to_clipboard:text" ? `${entry.slice(0, action)}copy_to_clipboard:plain` : entry;
 }

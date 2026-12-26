@@ -5,15 +5,19 @@ import verdicts from "@/data/ghostty-value-verdicts.json";
 import { analyzeGhosttyConfig } from "@/lib/utils/config-import-analysis";
 import { offeredValues } from "../../scripts/ghostty-value-samples";
 
-/** What an import does with one line. "told" means it says that Ghostty and Spectre differ on this value. */
-function importLine(line: string): "accepts" | "rejects" | "told" {
+/**
+ * What an import does with one line. "told" means it says that Ghostty and Spectre differ on this value, "unsure"
+ * that it keeps a keybind action it doesn't know. That is only wrong when Ghostty does take the line.
+ */
+function importLine(line: string): "accepts" | "rejects" | "told" | "unsure" {
   const { diagnostics } = analyzeGhosttyConfig(line);
   if (diagnostics.some(({ code }) => code.startsWith("unsupported-") || code === "removed-choice")) return "told";
+  if (diagnostics.some(({ code }) => code === "keybind-runtime-dependent")) return "unsure";
   return diagnostics.some(({ severity }) => severity === "error") ? "rejects" : "accepts";
 }
 
-function mismatches(options: string[], values: string[], wrong: "accepts" | "rejects"): string[] {
-  return values.filter((value) => options.some((id) => importLine(`${id} = ${value}`) === wrong));
+function mismatches(options: string[], values: string[], ...wrong: ReturnType<typeof importLine>[]): string[] {
+  return values.filter((value) => options.some((id) => wrong.includes(importLine(`${id} = ${value}`))));
 }
 
 describe("Ghostty's answers for sample values", () => {
@@ -23,13 +27,22 @@ describe("Ghostty's answers for sample values", () => {
       (
         [
           ["Spectre takes, Ghostty rejects", mismatches(options, rejected, "accepts")],
-          ["Spectre rejects, Ghostty takes", mismatches(options, accepted, "rejects")],
+          ["Spectre rejects or doesn't know, Ghostty takes", mismatches(options, accepted, "rejects", "unsure")],
         ] as const
       )
         .filter(([, values]) => values.length > 0)
         .map(([heading, values]) => `${type} (${options.join(", ")})\n${heading}:\n${values.map((value) => `  ${value}\n`).join("")}`)
     );
     await expect(list.join("\n")).toMatchFileSnapshot("ghostty-value-mismatches.txt");
+  });
+
+  it("accept every value Spectre offers", () => {
+    const types: { options: string[]; rejected: string[] }[] = Object.values(verdicts.types);
+    const refused = types.flatMap(({ options, rejected }) =>
+      options.flatMap((id) => offeredValues(id).filter((value) => rejected.includes(value)).map((value) => `${id} = ${value}`))
+    );
+    // Tabs on the side are for Ghostty before 1.2, and `link` says that Ghostty doesn't read it yet.
+    expect(refused).toEqual(["link = https://.*=copy_to_clipboard", "gtk-tabs-location = left", "gtk-tabs-location = right"]);
   });
 
   it("cover the pinned release, every option and every value Spectre offers", () => {

@@ -7,7 +7,7 @@ import compatibility from "../compatibility.json";
 import { allOptions } from "../src/data/ghostty-options";
 import committed from "../src/data/ghostty-value-verdicts.json";
 import { SCHEMA_DRIFT_USER_AGENT } from "../src/lib/utils/schema-drift";
-import { enumSamples, flagSamples, offeredValues, TYPE_SAMPLES } from "./ghostty-value-samples";
+import { ACTION_PARAMETER_SAMPLES, enumSamples, flagSamples, KEY_NEAR_MISSES, offeredValues, TYPE_SAMPLES } from "./ghostty-value-samples";
 
 /**
  * Records which sample values Ghostty accepts for each type in its Config.zig. `ghostty-value-verdicts.test.ts`
@@ -80,14 +80,26 @@ function actionSamples(binding: string): string[] {
   const ghostty = fields.flatMap((line) => {
     const [, action, type] = /^ {4}([a-z_]+)(?:: ([^,]+))?,$/.exec(line) ?? [];
     if (!action) throw new Error(`Couldn't read this keybind action in Binding.zig: ${line.trim()}`);
-    if (type === "[]const u8") return [action, `${action}:`, `${action}:x`];
+    const samples = ACTION_PARAMETER_SAMPLES[type ?? ""];
+    if (samples) return [action, ...samples.map((parameter) => `${action}:${parameter}`)];
     const names = type && new RegExp(`^ {4}pub const ${type} = enum \\{$([\\s\\S]*?)^ {4}\\};$`, "m").exec(body)?.[1];
     return [action, ...[...(names || "").matchAll(/^ {8}([a-z_]+),/gm)].map((match) => `${action}:${match[1]}`)];
   });
   if (ghostty.length < 90) throw new Error(`Only found ${ghostty.length} keybind actions in Binding.zig.`);
   return ghostty.map((action) => `ctrl+a=${action}`);
 }
-const keybindSamples = actionSamples(await source("src/input/Binding.zig"));
+
+/** Every key name Ghostty reads, in its own spelling, as a W3C code, and in the old spellings it still takes. */
+function keySamples(binding: string, key: string): string[] {
+  const names = declaration(key, "Key")?.tags.filter((tag) => tag !== "unidentified") ?? [];
+  const w3c = names.map((tag) => tag.replaceAll(/(?:^|_)(.)/g, (_, letter: string) => letter.toUpperCase()));
+  const old = /^ *const backwards_compatible_keys = [\s\S]*?^ *\}\);$/m.exec(binding)?.[0].matchAll(/\.\{ "([^"]+)", Key/g);
+  const oldNames = [...(old ?? [])].map((match) => match[1]);
+  if (names.length < 100 || oldNames.length < 100) throw new Error("Couldn't read the key names in key.zig and Binding.zig.");
+  return [...names, ...w3c, ...oldNames, ...KEY_NEAR_MISSES].map((name) => `ctrl+${name}=new_tab`);
+}
+const binding = await source("src/input/Binding.zig");
+const keybindSamples = [...actionSamples(binding), ...keySamples(binding, await source("src/input/key.zig"))];
 
 const samples = new Map<string, string[]>();
 for (const [type, ids] of byType) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useState, useMemo } from "react";
 import { Plus, X, Keyboard, AlertCircle, CheckCircle2, HelpCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -23,7 +23,9 @@ import { KeybindOption } from "@/lib/schema/types";
 import {
   validateTriggerSequence,
   validateAction,
+  findKeybindDelimiter,
   validateKeybind,
+  validateKeybindFields,
   KEYBIND_ACTIONS,
   KEYBIND_EXAMPLES,
 } from "@/lib/utils/keybind-validation";
@@ -61,12 +63,11 @@ export function KeybindInput({ option }: KeybindInputProps) {
     return validateAction(newAction);
   }, [newAction]);
 
-  // Check if current inputs form a valid keybind
-  const canAdd = useMemo(() => {
-    if (!newKey || !newAction) return false;
-    const validation = validateKeybind(`${newKey}=${newAction}`);
-    return validation.valid;
-  }, [newKey, newAction]);
+  const { triggerErrors, actionErrors } = useMemo(() => validateKeybindFields(newKey, newAction), [newKey, newAction]);
+  const newKeybindErrors = [...triggerErrors, ...actionErrors];
+  const canAdd = newKey !== "" && newAction !== "" && newKeybindErrors.length === 0;
+
+  const newKeybindErrorsId = useId();
 
   // Rows Ghostty would ignore once every row is applied in order.
   const conflicts = useMemo(
@@ -97,8 +98,9 @@ export function KeybindInput({ option }: KeybindInputProps) {
   };
 
   const parseKeybind = (keybind: string): { key: string; action: string } => {
-    const [key, ...actionParts] = keybind.split("=");
-    return { key, action: actionParts.join("=") };
+    const delimiter = findKeybindDelimiter(keybind);
+    if (delimiter === -1) return { key: keybind, action: "" };
+    return { key: keybind.slice(0, delimiter), action: keybind.slice(delimiter + 1) };
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -213,6 +215,9 @@ export function KeybindInput({ option }: KeybindInputProps) {
                       <X className="h-4 w-4" />
                     </Button>
                   </div>
+                  {hasErrors && (
+                    <p className="mt-1 pl-7 text-xs wrap-anywhere text-destructive-foreground">{validation.errors.join(" ")}</p>
+                  )}
                   {conflict && (
                     <p className="mt-1 pl-7 text-xs text-warning-foreground">
                       {describeKeybindConflict(conflict)}
@@ -239,26 +244,20 @@ export function KeybindInput({ option }: KeybindInputProps) {
                 onChange={(e) => setNewKey(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder="ctrl+shift+c"
+                aria-label="Keybind trigger"
+                aria-invalid={triggerErrors.length > 0}
+                aria-describedby={newKeybindErrors.length > 0 ? newKeybindErrorsId : undefined}
                 className={cn(
                   "max-w-40 font-mono pr-7",
-                  newKey && triggerValidation && !triggerValidation.valid && "border-destructive"
+                  triggerErrors.length > 0 && "border-destructive"
                 )}
               />
-              {newKey && triggerValidation && (
+              {newKey && (
                 <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                  {triggerValidation.valid ? (
+                  {triggerErrors.length === 0 ? (
                     <CheckCircle2 className="h-4 w-4 text-green-500" />
                   ) : (
-                    <TooltipProvider>
-                      <Tooltip>
-                        <TooltipTrigger asChild>
-                          <AlertCircle className="h-4 w-4 text-destructive" />
-                        </TooltipTrigger>
-                        <TooltipContent side="top" className="max-w-xs">
-                          <p className="text-xs">{triggerValidation.error}</p>
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
+                    <AlertCircle className="h-4 w-4 text-destructive" />
                   )}
                 </div>
               )}
@@ -276,20 +275,11 @@ export function KeybindInput({ option }: KeybindInputProps) {
               />
 
               {/* Validation indicator */}
-              {newAction && actionValidation && (
-                actionValidation.valid ? (
+              {newAction && (
+                actionErrors.length === 0 ? (
                   <CheckCircle2 className="h-4 w-4 text-green-500 shrink-0" />
                 ) : (
-                  <TooltipProvider>
-                    <Tooltip>
-                      <TooltipTrigger asChild>
-                        <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="max-w-xs">
-                        <p className="text-xs">{actionValidation.error}</p>
-                      </TooltipContent>
-                    </Tooltip>
-                  </TooltipProvider>
+                  <AlertCircle className="h-4 w-4 text-destructive shrink-0" />
                 )
               )}
             </div>
@@ -345,6 +335,10 @@ export function KeybindInput({ option }: KeybindInputProps) {
               </PopoverContent>
             </Popover>
           </div>
+
+          {newKeybindErrors.length > 0 && (
+            <p id={newKeybindErrorsId} className="text-xs wrap-anywhere text-destructive-foreground">{newKeybindErrors.join(" ")}</p>
+          )}
 
           {/* Validation feedback */}
           {(newKey || newAction) && (

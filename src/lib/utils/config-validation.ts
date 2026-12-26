@@ -1,6 +1,7 @@
 import type { ConfigOption, NumberOption } from "@/lib/schema/types";
 import { isGhosttyColorText, trimGhosttyColorText } from "@/lib/utils/ghostty-color";
 import { isValidWordChars } from "@/lib/utils/word-chars";
+import { parseZigDecimalInteger } from "@/lib/utils/zig-numbers";
 
 export interface ConfigValidationResult {
   valid: boolean;
@@ -257,13 +258,12 @@ function validateWordCharsValue(value: unknown): ConfigValidationResult {
 // comma, with spaces and tabs around each. Each is read with Zig's `parseInt(u32, input, 10)`, so
 // decimals are invalid, while a sign (a minus only on zero) and underscores between digits are fine.
 export const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
-const PADDING_NUMBER_PATTERN = /^(?:\+?[0-9]+(?:_+[0-9]+)*|-0+(?:_+0+)*)$/;
-const U32_MAX = 2 ** 32 - 1;
+const U32_MAX = BigInt(2 ** 32 - 1);
 
 function isValidPaddingNumber(text: string): boolean {
   // Ghostty trims the same characters around a color.
-  const digits = trimGhosttyColorText(text);
-  return PADDING_NUMBER_PATTERN.test(digits) && Number(digits.replaceAll("_", "")) <= U32_MAX;
+  const value = parseZigDecimalInteger(trimGhosttyColorText(text));
+  return value !== null && value >= BigInt(0) && value <= U32_MAX;
 }
 
 /** Whether Ghostty can read this text as a padding option's value; an empty value just means unset. */

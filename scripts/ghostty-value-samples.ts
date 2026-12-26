@@ -116,12 +116,15 @@ export const TYPE_SAMPLES: Record<string, string[]> = {
     "ctrl+a=new_split", "ctrl+a=new_split:right", "ctrl+a=new_split:auto", "ctrl+a=new_split:nope", "ctrl+a=goto_split:previous", "ctrl+a=goto_split:up", "ctrl+a=goto_split:top", "ctrl+a=goto_split", "ctrl+a=resize_split:up,10",
     "ctrl+a=resize_split:up, 10", "ctrl+a=resize_split:up", "ctrl+a=resize_split:10,up", "ctrl+a=resize_split:up,-1", "ctrl+a=resize_split:up,10,5", "ctrl+a=toggle_split_zoom", "ctrl+a=equalize_splits", "ctrl+a=goto_window:next",
     "ctrl+a=goto_window:up", "ctrl+a=goto_window", "ctrl+a=close_tab", "ctrl+a=close_tab:this", "ctrl+a=close_tab:other", "ctrl+a=close_tab:right", "ctrl+a=close_tab:nope", "ctrl+a=copy_to_clipboard", "ctrl+a=copy_to_clipboard:mixed",
-    "ctrl+a=copy_to_clipboard:html", "ctrl+a=copy_to_clipboard:vt", "ctrl+a=copy_to_clipboard:plain", "ctrl+a=copy_to_clipboard:nope", "ctrl+a=copy_to_clipboard:", "ctrl+a=copy_url_to_clipboard", "ctrl+a=copy_title_to_clipboard",
+    "ctrl+a=copy_to_clipboard:html", "ctrl+a=copy_to_clipboard:vt", "ctrl+a=copy_to_clipboard:plain", "ctrl+a=copy_to_clipboard:text", "ctrl+a=copy_to_clipboard:nope", "ctrl+a=copy_to_clipboard:", "ctrl+a=copy_url_to_clipboard", "ctrl+a=copy_title_to_clipboard",
     "ctrl+a=write_screen_file:open", "ctrl+a=write_screen_file:open,html", "ctrl+a=write_screen_file:open,nope", "ctrl+a=write_screen_file:nope", "ctrl+a=write_screen_file", "ctrl+a=write_scrollback_file:copy", "ctrl+a=write_selection_file:paste",
     "ctrl+a=inspector:toggle", "ctrl+a=inspector:nope", "ctrl+a=inspector", "ctrl+a=toggle_window_decorations", "ctrl+a=toggle_quick_terminal", "ctrl+a=toggle_command_palette", "ctrl+a=quit", "ctrl+a=crash:main", "ctrl+a=crash:nope",
     "ctrl+a=crash", "ctrl+a=search:hello", "ctrl+a=search:", "ctrl+a=search", "ctrl+a=start_search", "ctrl+a=end_search", "ctrl+a=navigate_search:next", "ctrl+a=navigate_search:up", "ctrl+a=activate_key_table:foo", "ctrl+a=activate_key_table_once:foo",
     "ctrl+a=activate_key_table", "ctrl+a=deactivate_key_table", "ctrl+a=deactivate_all_key_tables", "ctrl+a=set_surface_title:x", "ctrl+a=set_surface_title", "ctrl+a=set_tab_title:x", "ctrl+a=set_window_title:x", "ctrl+a=prompt_window_title",
     "ctrl+a=open_config", "ctrl+a=open_config:new_window", "ctrl+a=open_config:nope", "ctrl+a=reload_config", "ctrl+a=close_all_windows", "ctrl+a=undo", "ctrl+a=toggle_readonly", "ctrl+a=toggle_mouse_reporting", "ctrl+a=move_tab_to_new_window",
+    ":=new_tab", "global::=new_tab", "ctrl+:=new_tab", "global:/=new_tab", "/=new_tab", "ctrl+>=new_tab", ">=new_tab", "global:=new_tab", ":a=new_tab", "global :a=new_tab", " a=new_tab", "ctrl+ =new_tab",
+    '" ctrl+a=new_tab"', '"ctrl+a=new_tab "', '" =new_tab"', "ctrl+a> =new_tab", "physical:one=new_tab", "global:physical:one=new_tab", "physical:one>a=new_tab", "ctrl+a>global:b=new_tab", "ctrl+a>unconsumed:b=new_tab", "ctrl+a>physical:one=new_tab", "ctrl=ignore", "ctrl+a= new_tab", "ctrl+a=new_tab: ",
+    "foo/ctrl+a=new_tab:", "foo/ctrl+a>b=new_tab", "foo/ ctrl+a=new_tab", "foo /ctrl+a=new_tab", "foo/global:ctrl+a=new_tab", "global:foo/ctrl+a=new_tab", "foo/chain=new_tab", "chain=copy_to_clipboard:plain", "chain= new_tab",
     "ctrl+a=paste_from_clipboard", "ctrl+a=paste_from_selection", "ctrl+a=cursor_key:a,b", "ctrl+a=cursor_key:a", "ctrl+a=cursor_key", "ctrl+a=NEW_TAB", "ctrl+a=new-tab",
   ],
   KeyRemapSet: [
@@ -138,6 +141,26 @@ export const TYPE_SAMPLES: Record<string, string[]> = {
     "4294967296px", "1_0px", "0x10px", "1e1%", "inf%", "nan%", "20%%",
   ],
 };
+
+const NUMBER_PARAMETERS = ["1", "0", "+1", "-1", "-0", "1.5", ".5", "1.", "1_0", "1__0", "0x1", "0x.8", "0x1.", "0x.", "0x", "0x1_0", "0x1__0", "0x_1", "0x1_", "0x1_.8", "-0X1.8P-1", "0x1p1_0", "0x1p", "1e2", "1e1_0", "1_.5", ".", "inf", "-Inf", "infinity", "nan", "99999", "32767", "32768", "-32768", "-32769", "18446744073709551615", "18446744073709551616", "9223372036854775807", "9223372036854775808", "", " 1", "x"];
+
+/** Parameters for keybind actions, by their type in Binding.zig. Enum parameters are read from the source. */
+export const ACTION_PARAMETER_SAMPLES: Record<string, string[]> = {
+  "[]const u8": ["", "x"],
+  f32: NUMBER_PARAMETERS,
+  i16: NUMBER_PARAMETERS,
+  usize: NUMBER_PARAMETERS,
+  isize: NUMBER_PARAMETERS,
+  WriteScreen: ["copy", "paste", "open"].flatMap((action) => [action, ...["plain", "vt", "html", "text", ""].map((format) => `${action},${format}`)]),
+  SplitResizeParameter: ["up,10", "down,0", "left,65535", "right,65536", "up,-0", "up,-1", "up,1.5", "up,1_0", "up,+5", "up, 10", "up,10,5", "up", "up,", "10,up", "top,10", ""],
+  CursorKey: ["application", "normal", "a,b"],
+};
+
+/** Key names Ghostty doesn't have, or spells another way. */
+export const KEY_NEAR_MISSES = [
+  "return", "esc", "pageup", "pagedown", "PAGEUP", "ENTER", "KEY_A", "keya", "numpad0", "NUMPAD_0", "audio_mute", "media_next", "media_prev", "equals", "grave", "Plus", "Up", "kp0",
+  "f0", "f26", "F25", "Return", "unidentified", "ctrl_left", "super_left", "physical:plus", "physical:a", "physical:key_a", ":", "/", ">", "\"", " ", "é", "👍", "👨‍👩‍👧", "e\u0301",
+];
 
 /** Samples for a plain enum: every value Ghostty names, plus near misses. */
 export function enumSamples(tags: string[]): string[] {
