@@ -1,0 +1,509 @@
+FontSyntheticStyle (font-synthetic-style)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  bold,
+  ,bold
+  bold,,italic
+  ,
+  bold,nope
+  no-no-bold
+  no-
+  bold=true
+  BOLD
+  bold italic
+  true,bold
+  nope
+  none
+  all
+  default
+
+f32 (font-size, background-image-opacity)
+Spectre rejects, Ghostty takes:
+  1e400
+  1e39
+
+RepeatableFontVariation (font-variation, font-variation-bold, font-variation-italic, font-variation-bold-italic)
+Spectre takes, Ghostty rejects:
+  wght=
+  wght
+  =400
+  wgh=400
+  weight=400
+  wght:400
+  wght=abc
+  wght=400,slnt=-10
+  wght=400 slnt=1
+  'wght'=400
+  wght==400
+  wghé=1
+
+RepeatableCodepointMap (font-codepoint-map)
+Spectre takes, Ghostty rejects:
+  U+E000
+  E000=Name
+  u+e000=Name
+  U+E0A0-U+E000=Name
+  U+E000-=Name
+  U+E000-E0A0=Name
+  U+=Name
+  U+FFFFFFFF=Name
+  U+ZZ=Name
+  U+E000,=Name
+  ,U+E000=Name
+  U+E000-U+E0A0-U+F000=Name
+  Name
+
+RepeatableClipboardCodepointMap (clipboard-codepoint-map)
+Spectre takes, Ghostty rejects:
+  U+E000
+  E000=Name
+  u+e000=Name
+  U+E0A0-U+E000=Name
+  U+E000-=Name
+  U+E000-E0A0=Name
+  U+=Name
+  U+FFFFFFFF=Name
+  U+ZZ=Name
+  U+E000,=Name
+  ,U+E000=Name
+  U+E000-U+E0A0-U+F000=Name
+  U+2500=U+ZZ
+  Name
+
+FontShapingBreak (font-shaping-break)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  cursor,
+  ,cursor
+  cursor,,cursor
+  ,
+  cursor,nope
+  no-no-cursor
+  no-
+  cursor=true
+  CURSOR
+  cursor cursor
+  true,cursor
+  nope
+  none
+  all
+  default
+
+MetricModifier (adjust-cell-width, adjust-cell-height, adjust-font-baseline, adjust-underline-position, adjust-underline-thickness, adjust-strikethrough-position, adjust-strikethrough-thickness, adjust-overline-position, adjust-overline-thickness, adjust-cursor-thickness, adjust-cursor-height, adjust-box-thickness, adjust-icon-height)
+Spectre takes, Ghostty rejects:
+  %
+  20 %
+  1.5
+  0x10
+  1e1
+  abc
+  abc%
+  20%%
+  2147483648
+  -2147483649
+  10px
+
+FreetypeLoadFlags (freetype-load-flags)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  hinting,
+  ,hinting
+  hinting,,force-autohint
+  ,
+  hinting,nope
+  no-no-hinting
+  no-
+  hinting=true
+  HINTING
+  hinting force-autohint
+  true,hinting
+  nope
+  none
+  all
+  default
+
+Theme (theme)
+Spectre takes, Ghostty rejects:
+  light:Dracula
+  dark:Nord
+  light:Dracula,
+  Dracula,Nord
+  light=Dracula,dark=Nord
+  light:Dracula,dark:Nord,other:X
+  other:Dracula
+  Light:Dracula,Dark:Nord
+
+f64 (minimum-contrast, cursor-opacity, background-opacity, unfocused-split-opacity, quick-terminal-animation-duration, bell-audio-volume, faint-opacity)
+Spectre rejects, Ghostty takes:
+  1e400
+
+ScrollToBottom (scroll-to-bottom)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  keystroke,
+  ,keystroke
+  keystroke,,output
+  ,
+  keystroke,nope
+  no-no-keystroke
+  no-
+  keystroke=true
+  KEYSTROKE
+  keystroke output
+  true,keystroke
+  nope
+  none
+  all
+  default
+
+MouseScrollMultiplier (mouse-scroll-multiplier)
+Spectre rejects, Ghostty takes:
+  1e400
+  precision:
+  precision:1,
+  precision:"1"
+
+BackgroundBlur (background-blur)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  256
+  -1
+  1.5
+  radius
+  macos-glass
+  abc
+
+SplitPreserveZoom (split-preserve-zoom)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  navigation,
+  ,navigation
+  navigation,,navigation
+  ,
+  navigation,nope
+  no-no-navigation
+  no-
+  navigation=true
+  NAVIGATION
+  navigation navigation
+  true,navigation
+  nope
+  none
+  all
+  default
+
+Command (command, initial-command)
+Spectre takes, Ghostty rejects:
+  shell:
+
+NotifyOnCommandFinishAction (notify-on-command-finish-action)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  bell,
+  ,bell
+  bell,,notify
+  ,
+  bell,nope
+  no-no-bell
+  no-
+  bell=true
+  BELL
+  bell notify
+  true,bell
+  nope
+  none
+  all
+  default
+
+Duration (notify-on-command-finish-after, resize-overlay-duration, quit-after-last-window-closed-delay, undo-timeout)
+Spectre takes, Ghostty rejects:
+  5 s
+  99999999999999999999s
+
+Duration (notify-on-command-finish-after, resize-overlay-duration, quit-after-last-window-closed-delay, undo-timeout)
+Spectre rejects, Ghostty takes:
+  1h 0
+
+RepeatableStringMap (env)
+Spectre takes, Ghostty rejects:
+  KEY
+  KEY value
+
+RepeatableReadableIO (input)
+Spectre takes, Ghostty rejects:
+  raw:\q
+  raw:\
+  hello\q
+  hello\
+  \x4
+
+RepeatableLink (link)
+Spectre takes, Ghostty rejects:
+  regex:abc
+  abc
+  https://.*=copy_to_clipboard
+
+Keybinds (keybind)
+Spectre takes, Ghostty rejects:
+  ctrl + a = new_tab
+  ctrl+a = new_tab
+  ctrl+a=nope
+  physical:a=new_tab
+  ctrl+a > b=new_tab
+  chain=nope
+  ctrl+a=goto_tab:-1
+  ctrl+a=goto_tab:x
+  ctrl+a=goto_tab:1.5
+  ctrl+a=goto_tab:0x1
+  ctrl+a=scroll_page_fractional:x
+  ctrl+a=scroll_page_lines:99999
+  ctrl+a=scroll_to_row:-5
+  ctrl+a=jump_to_prompt:99999
+  ctrl+a=resize_split:up, 10
+  ctrl+a=resize_split:up
+  ctrl+a=resize_split:10,up
+  ctrl+a=resize_split:up,-1
+  ctrl+a=resize_split:up,10,5
+  ctrl+a=crash:nope
+  ctrl+a=crash
+  ctrl+a=search
+  ctrl+a=navigate_search:up
+  ctrl+a=set_surface_title
+  ctrl+a=navigate_search
+  ctrl+a=scroll_to_row
+  ctrl+a=set_tab_title
+  ctrl+a=set_window_title
+  ctrl+a=copy_to_clipboard:text
+  ctrl+a=cursor_key:application
+  ctrl+a=cursor_key:normal
+
+Keybinds (keybind)
+Spectre rejects, Ghostty takes:
+  ctrl+=new_tab
+  ctrl=new_tab
+  ctrl+one=new_tab
+  ctrl+f25=new_tab
+  ctrl+catch_all=new_tab
+  catch_all=ignore
+  ctrl+a=new_split
+  ctrl+a=goto_split:top
+  ctrl+a=close_tab:this
+  ctrl+a=close_tab:other
+  ctrl+a=copy_to_clipboard:plain
+  ctrl+a=write_screen_file:open,html
+
+KeyRemapSet (key-remap)
+Spectre takes, Ghostty rejects:
+  ctrl = super
+  a=b
+  ctrl=a
+  ctrl=
+  =ctrl
+  ctrl
+  ctrl+shift=alt
+  ctrl=alt,shift=ctrl
+  CTRL=super
+  caps_lock=ctrl
+  left_nope=ctrl
+  ctrl:super
+
+QuickTerminalSize (quick-terminal-size)
+Spectre takes, Ghostty rejects:
+  20
+  300
+  300.5px
+  -20%
+  -300px
+  20%,
+  ,20%
+  20%,300px,5%
+  %
+  px
+  20 %
+  300 px
+  300PX
+  abc
+  4294967296px
+  0x10px
+  20%%
+
+ShellIntegrationFeatures (shell-integration-features)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  cursor,
+  ,cursor
+  cursor,,sudo
+  ,
+  cursor,nope
+  no-no-cursor
+  no-
+  cursor=true
+  CURSOR
+  cursor sudo
+  true,cursor
+  nope
+  none
+  all
+  default
+
+RepeatableCommand (command-palette-entry)
+Spectre takes, Ghostty rejects:
+  title:Foo
+  action:new_tab
+  title:Foo,action:nope
+  title:Foo,action:
+  title:Foo,action:new_tab,other:x
+  title=Foo,action=new_tab
+  Clear
+  title:Foo,action:goto_tab
+  Foo
+  title:"Foo,action:new_tab
+  Title:Foo,action:new_tab
+  title:Fo\qo,action:new_tab
+  title:"Fo\qo",action:new_tab
+
+XtChecksumExtension (vt-xt-checksum-extension)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  negate,
+  ,negate
+  negate,,attributes
+  ,
+  negate,nope
+  no-no-negate
+  no-
+  negate=true
+  NEGATE
+  negate attributes
+  true,negate
+  nope
+  none
+  all
+  default
+
+BellFeatures (bell-features)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  system,
+  ,system
+  system,,audio
+  ,
+  system,nope
+  no-no-system
+  no-
+  system=true
+  SYSTEM
+  system audio
+  true,system
+  nope
+  none
+  all
+  default
+
+AppNotifications (app-notifications)
+Spectre takes, Ghostty rejects:
+  TRUE
+  False
+  yes
+  no
+  on
+  off
+  2
+  clipboard-copy,
+  ,clipboard-copy
+  clipboard-copy,,config-reload
+  ,
+  clipboard-copy,nope
+  no-no-clipboard-copy
+  no-
+  clipboard-copy=true
+  CLIPBOARD-COPY
+  clipboard-copy config-reload
+  true,clipboard-copy
+  nope
+  none
+  all
+  default
+
+BoldColor (bold-color)
+Spectre takes, Ghostty rejects:
+  #ffff
+  #fffff
+  #fffffff
+  #ffffffff
+  #ggg
+  #
+  nocolor
+  rgb:ff/ff
+  rgb:ff/ff/ff/ff
+  rgb:fffff/f/f
+  RGB:ff/ff/ff
+  rgbi:1.5/0/0
+  rgbi:-1/0/0
+  rgb(1,2,3)
+  0xffffff
+  transparent
+  cell-foreground
+  cell-background
+  red,blue
+  true
+  none
