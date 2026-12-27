@@ -16,8 +16,6 @@ describe("buildSecurityHeaders", () => {
 
   it("sets a strict COEP in production", () => {
     const { headers } = buildSecurityHeaders(false);
-    // credentialless is the right pick for an app that loads same-origin
-    // WASM alongside cross-origin user-driven images.
     expect(headers["Cross-Origin-Embedder-Policy"]).toBe("credentialless");
   });
 

@@ -78,10 +78,9 @@ export function buildSecurityHeaders(isDev: boolean): SecurityHeaderSet {
     "Content-Security-Policy": buildCsp(isDev),
   };
 
-  // Cross-Origin-Embedder-Policy: credentialless is the right pick for an
-  // app that loads a same-origin WASM module alongside user-driven
-  // cross-origin images. The strict `require-corp` value would force us
-  // to add CORP/CORS headers to every external image.
+  // Cross-Origin-Embedder-Policy: Spectre embeds nothing cross-origin.
+  // `credentialless` keeps a later cross-origin resource from carrying
+  // credentials, without needing CORP headers from its host.
   //
   // We do NOT set this in dev because the local Turbopack dev server
   // doesn't always emit the right CORP headers, and `credentialless`

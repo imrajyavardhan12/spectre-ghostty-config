@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Route } from "./fixtures";
 import compatibility from "../compatibility.json";
 import { encodeConfig } from "../src/lib/utils/url-share";
 import { IMPORT_FILE_LIMITS } from "../src/lib/utils/config-import-file";

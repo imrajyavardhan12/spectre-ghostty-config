@@ -1,4 +1,4 @@
-import { expect, test, type Route } from "@playwright/test";
+import { expect, test, type Route } from "./fixtures";
 
 test("a user can retry after the themes fail to load", async ({ page }) => {
   const failThemes = (route: Route) => route.fulfill({ status: 503, body: "Service unavailable" });
