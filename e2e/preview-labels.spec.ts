@@ -72,6 +72,35 @@ test("every setting marked as shown changes what the preview draws", async ({ br
   expect(await pixels({ "cursor-text": "#ff0000" }), "cursor-text").toBe(untouched);
 });
 
+test("draws with Ghostty's own font unless another one is set", async ({ browser }) => {
+  // Hold the font back, so this fails if the terminal opens before it has loaded.
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.route("**/*.woff2", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    await route.continue();
+  });
+  // What the canvas asks for, and whether the page's own copy was there at the time. `document.fonts.check` can't
+  // tell: it says yes while the font is still on its way.
+  await page.addInitScript(() => {
+    const drawn = new Set<string>();
+    Object.assign(window, { drawnFonts: drawn });
+    const fillText = CanvasRenderingContext2D.prototype.fillText;
+    CanvasRenderingContext2D.prototype.fillText = function (...args) {
+      const loaded = [...document.fonts].some((face) => face.family === "JetBrains Mono" && face.status === "loaded");
+      drawn.add(`${this.font} ${loaded ? "loaded" : "missing"}`);
+      return fillText.apply(this, args);
+    };
+  });
+  await page.goto("/editor");
+  await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });
+  const drawnFonts = () =>
+    page.evaluate(() => [...(window as unknown as { drawnFonts: Set<string> }).drawnFonts]);
+  await expect.poll(async () => (await drawnFonts()).length).toBeGreaterThan(0);
+  for (const font of await drawnFonts()) expect(font).toMatch(/px "JetBrains Mono", monospace loaded$/);
+  await context.close();
+});
+
 /** How many different pictures the terminal draws over two seconds. */
 async function countFrames({ page, read }: Preview) {
   const frames = new Set<string>();

@@ -121,7 +121,7 @@ function CategoryPage({ category, highlightedOption }: ConfigPanelProps) {
       {category === "fonts" && (
         <p className="mb-6 flex items-center gap-1.5 text-xs text-muted-foreground">
           <Info className="size-3.5 shrink-0" aria-hidden="true" />
-          The preview can only show fonts installed on this device. Ghostty&apos;s default is JetBrains Mono.
+          The preview can only show fonts installed on this device. Others show as JetBrains Mono, Ghostty&apos;s default.
         </p>
       )}
 

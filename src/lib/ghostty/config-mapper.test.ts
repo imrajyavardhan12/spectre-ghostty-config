@@ -13,28 +13,25 @@ import {
 
 describe('config mapper', () => {
   describe('mapConfigToTerminalOptions', () => {
-    it('uses a scalar font-family value unchanged', () => {
-      const options = mapConfigToTerminalOptions({
-        'font-family': 'JetBrains Mono',
-      });
-
-      expect(options.fontFamily).toBe('JetBrains Mono');
+    it("draws with Ghostty's own font when font-family is unset or empty", () => {
+      for (const value of [undefined, '', ['', '   ']]) {
+        expect(mapConfigToTerminalOptions({ 'font-family': value }).fontFamily).toBe('"JetBrains Mono", monospace');
+      }
     });
 
-    it('maps repeatable font-family values to a browser CSS fallback stack', () => {
+    it("keeps Ghostty's own font as the backup for the chosen ones", () => {
       const options = mapConfigToTerminalOptions({
-        'font-family': ['JetBrains Mono', 'Symbols Nerd Font'],
+        'font-family': ['Fira Code', 'Symbols Nerd Font'],
       });
 
-      expect(options.fontFamily).toBe('"JetBrains Mono", "Symbols Nerd Font", monospace');
+      expect(options.fontFamily).toBe('"Fira Code", "Symbols Nerd Font", "JetBrains Mono", monospace');
     });
 
-    it('falls back to monospace when font-family is empty', () => {
-      const options = mapConfigToTerminalOptions({
-        'font-family': ['', '   '],
-      });
+    it('reads a single font-family value as one name', () => {
+      // Unquoted, a name starting with a digit isn't valid CSS and the canvas would ignore the whole font.
+      const options = mapConfigToTerminalOptions({ 'font-family': '0xProto' });
 
-      expect(options.fontFamily).toBe('monospace');
+      expect(options.fontFamily).toBe('"0xProto", "JetBrains Mono", monospace');
     });
 
     it('maps font size and the supported cursor behavior', () => {

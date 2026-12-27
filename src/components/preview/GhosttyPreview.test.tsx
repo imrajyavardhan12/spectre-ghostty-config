@@ -6,6 +6,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { getOptionById } from '@/data/ghostty-options';
 import { PREVIEWED_SETTING_IDS } from '@/lib/ghostty/preview-support';
 import { useConfigStore } from '@/lib/store/config-store';
+import { FONT_WAIT_MS, resetGhosttyFont } from '@/lib/ghostty/preview-font';
 import { GhosttyPreview } from './GhosttyPreview';
 
 interface MockTerminalInstance {
@@ -27,6 +28,7 @@ const mocks = vi.hoisted(() => ({
   fitAddonInstances: [] as MockFitAddonInstance[],
   failNextOpen: false,
   focusCalls: 0,
+  onOpen: null as (() => void) | null,
   cols: 92,
   watchConfig: null as ((config: Record<string, unknown>) => Record<string, unknown>) | null,
 }));
@@ -56,6 +58,7 @@ vi.mock('ghostty-web', () => {
     mocks.watchConfig = null;
         throw new Error('open failed');
       }
+      mocks.onOpen?.();
       // Like ghostty-web, open() ends by focusing the terminal.
       this.focus();
     });
@@ -105,6 +108,110 @@ describe('GhosttyPreview lifecycle', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
+  });
+
+  describe("waiting for Ghostty's font", () => {
+    beforeEach(resetGhosttyFont);
+    afterEach(() => {
+      Reflect.deleteProperty(document, 'fonts');
+      resetGhosttyFont();
+    });
+    const stubFontLoad = (load: () => Promise<unknown>) => {
+      const spy = vi.fn(load);
+      Object.defineProperty(document, 'fonts', { value: { load: spy }, configurable: true });
+      return spy;
+    };
+
+    it('opens the terminal only once the font has loaded', async () => {
+      let finish: (faces: unknown[]) => void = () => {};
+      const load = stubFontLoad(() => new Promise((resolve) => { finish = resolve; }));
+      render(<GhosttyPreview />);
+      await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+
+      expect(load).toHaveBeenCalledWith(expect.stringContaining('"JetBrains Mono"'));
+      expect(mocks.terminalInstances).toHaveLength(0);
+
+      await act(async () => finish([{}]));
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+    });
+
+    it.each([
+      ['left alone', false],
+      ['edited meanwhile', true],
+    ])('opens without a font that is taking too long, and once more when it arrives: %s', async (_, edited) => {
+      vi.useFakeTimers();
+      try {
+        let finish: (faces: unknown[]) => void = () => {};
+        stubFontLoad(() => new Promise((resolve) => { finish = resolve; }));
+        render(<GhosttyPreview />);
+        const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+        await settle(FONT_WAIT_MS - 1);
+        expect(mocks.terminalInstances).toHaveLength(0);
+        await settle(1);
+        expect(mocks.terminalInstances).toHaveLength(1);
+
+        if (edited) {
+          // The edit's terminal doesn't wait for the font all over again.
+          act(() => useConfigStore.getState().setValue('font-size', 20));
+          await settle(400);
+          expect(mocks.terminalInstances).toHaveLength(2);
+        }
+        const opened = mocks.terminalInstances.length;
+
+        await act(async () => finish([{}]));
+        await settle(5000);
+        expect(mocks.terminalInstances).toHaveLength(opened + 1);
+        expect(mocks.terminalInstances[opened - 1].dispose).toHaveBeenCalled();
+        expect(mocks.terminalInstances[opened].dispose).not.toHaveBeenCalled();
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('opens again when the font arrives while the first terminal is opening', async () => {
+      vi.useFakeTimers();
+      try {
+        let finish: (faces: unknown[]) => void = () => {};
+        stubFontLoad(() => new Promise((resolve) => { finish = resolve; }));
+        // open() is when the terminal exists but the preview isn't shown as ready yet.
+        mocks.onOpen = () => finish([{}]);
+        render(<GhosttyPreview />);
+        await act(() => vi.advanceTimersByTimeAsync(FONT_WAIT_MS));
+        await act(() => vi.advanceTimersByTimeAsync(5000));
+
+        expect(mocks.terminalInstances).toHaveLength(2);
+        expect(mocks.terminalInstances[1].dispose).not.toHaveBeenCalled();
+        expect(screen.queryByRole('status')).toBeNull();
+      } finally {
+        mocks.onOpen = null;
+        vi.useRealTimers();
+      }
+    });
+
+    it('waits for a stalled font once, not each time the preview is shown', async () => {
+      vi.useFakeTimers();
+      try {
+        stubFontLoad(() => new Promise(() => {}));
+        const first = render(<GhosttyPreview />);
+        await act(() => vi.advanceTimersByTimeAsync(FONT_WAIT_MS));
+        first.unmount();
+        render(<GhosttyPreview />);
+        await act(() => vi.advanceTimersByTimeAsync(0));
+
+        expect(mocks.terminalInstances).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('still opens when the font fails to load', async () => {
+      stubFontLoad(() => Promise.reject(new Error('blocked')));
+      render(<GhosttyPreview />);
+
+      await waitFor(() => expect(mocks.terminalInstances).toHaveLength(1));
+      expect(screen.queryByRole('alert')).toBeNull();
+    });
   });
 
   it('does not attach a terminal when initialization finishes after unmount', async () => {
