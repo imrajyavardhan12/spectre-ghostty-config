@@ -17,6 +17,14 @@ export default defineConfig({
         'src/test/**',
         'node_modules/**',
       ],
+      // A floor about two points under the real numbers (December 2026), so coverage can't quietly drop.
+      // It is for the whole suite: a run of a few files with coverage on always falls short of it.
+      thresholds: {
+        statements: 83,
+        branches: 82,
+        functions: 78,
+        lines: 83,
+      },
     },
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
     // Helpful defaults
