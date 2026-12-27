@@ -36,7 +36,7 @@ Open <http://localhost:3000>.
 | `bun run typecheck` | Run TypeScript checking |
 | `bun run test -- --run` | Run the test suite once |
 | `bun run test:watch` | Run tests in watch mode |
-| `bun run test:coverage -- --run` | Generate unit-test coverage |
+| `bun run test:coverage` | Run the test suite once and check the coverage floor in `vitest.config.ts`, as CI does |
 | `bun run test:e2e` | Run browser end-to-end and accessibility tests |
 | `bun run test:e2e:ui` | Open Playwright's interactive test runner |
 | `bun run build` | Create a production build |
