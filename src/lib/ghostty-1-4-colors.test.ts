@@ -90,7 +90,7 @@ describe("exporting the new color forms for an older target", () => {
     expect(output).toContain("background = rgb:ff/00/00");
   });
 
-  it("covers bold-color, which Spectre keeps as free text but Ghostty reads as a color or `bright`", () => {
+  it("covers bold-color, a string option that Ghostty reads as a color or `bright`", () => {
     expect(exportGhosttyConfig({ "bold-color": "rgb:ff/00/00" }, null, "1.3.0")).toContain(
       "# Warning: 1 value requires Ghostty newer than 1.3.0: bold-color = rgb:ff/00/00."
     );
