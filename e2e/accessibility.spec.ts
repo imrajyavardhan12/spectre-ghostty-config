@@ -421,7 +421,7 @@ test("keybind row errors meet WCAG contrast", async ({ page }) => {
   expect(await findAccessibilityViolations(page)).toEqual([]);
 });
 
-test("the preview's note about the theme is readable whatever the theme's colors", async ({ page }) => {
+test("the preview's title and note about the theme are readable whatever the theme's colors", async ({ page }) => {
   await page.addInitScript(() => {
     const state = { config: { theme: "rose pine dawn" }, appliedTheme: null };
     localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
@@ -433,6 +433,7 @@ test("the preview's note about the theme is readable whatever the theme's colors
   // Below the terminal it also hides none of its lines.
   const { passes } = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
   expect(passes.flatMap(({ nodes }) => nodes.map(({ html }) => html)).join()).toContain("Rose Pine Dawn");
+  expect(await findAccessibilityViolations(page)).toEqual([]);
 });
 
 test("the themes page that failed to load meets WCAG A and AA", async ({ page }) => {

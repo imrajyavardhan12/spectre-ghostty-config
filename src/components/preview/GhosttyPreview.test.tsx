@@ -195,7 +195,8 @@ describe('GhosttyPreview lifecycle', () => {
     });
     const title = screen.getByText(/^Ghostty Preview/);
     expect(title.closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
-    expect(title).toHaveStyle({ color: '#ffffff' });
+    // White at 60% over that background.
+    expect(title).toHaveStyle({ color: '#a9abae' });
   });
 
   it('fades only the background with background-opacity, not the text', async () => {

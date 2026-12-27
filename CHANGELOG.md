@@ -34,6 +34,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - A duration can't have a space between its number and unit (`5 s`). Saved and shared ones lose the space.
 - A number too large for Ghostty, which reads it as infinity, and a `mouse-scroll-multiplier` with separate values are reported as valid but not supported by Spectre, instead of invalid, in every form Ghostty reads.
 - `link` no longer suggests a value, because Ghostty can't read the option yet.
+- The title and size at the top of the preview are readable whatever the theme's colors. They were too faint in 340 of the 819 built-in themes, including most light ones.
 
 ### Security
 
