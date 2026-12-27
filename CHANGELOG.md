@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- The preview draws with JetBrains Mono, Ghostty's own font, when no font is set, and falls back to it for a font that isn't installed. It used the browser's default monospace font, often Courier.
+
 ## [0.8.0] - 2026-12-27
 
 ### Added

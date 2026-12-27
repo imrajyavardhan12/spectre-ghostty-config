@@ -13,6 +13,7 @@ import {
   resolveWindowColors,
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
+import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
 import { usePreviewTheme } from "./use-preview-theme";
@@ -37,6 +38,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const [loadingState, setLoadingState] = useState<LoadingState>("loading");
   const [error, setError] = useState<string | null>(null);
   const [clientOS] = useState<ClientOS>(() => detectClientOS());
+  const [fontArrivedLate, setFontArrivedLate] = useState(false);
   const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
   
   const containerRef = useRef<HTMLDivElement>(null);
@@ -61,8 +63,8 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const previewSignature = useMemo(
-    () => getPreviewSignature(config, appliedTheme, reducedMotion),
-    [config, appliedTheme, reducedMotion]
+    () => `${getPreviewSignature(config, appliedTheme, reducedMotion)}${fontArrivedLate ? " with font" : ""}`,
+    [config, appliedTheme, reducedMotion, fontArrivedLate]
   );
   const configRef = useRef(config);
   const reducedMotionRef = useRef(reducedMotion);
@@ -150,7 +152,8 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     };
 
     try {
-      const ghostty = await initGhostty();
+      const font = loadGhosttyFont();
+      const [ghostty] = await Promise.all([initGhostty(), font.ready]);
       if (!isCurrentRequest()) return;
 
       const { Terminal, FitAddon } = await import("ghostty-web");
@@ -165,6 +168,12 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       const signatureForTerminal = previewSignatureRef.current;
       const options = mapConfigToTerminalOptions(configForTerminal, reducedMotionRef.current);
 
+      if (!font.settled) {
+        // Opening without the font: its arrival changes the signature, which draws the preview again.
+        void font.loaded.then((loaded) => {
+          if (loaded) setFontArrivedLate(true);
+        });
+      }
       createdTerm = new Terminal({ ...options, ghostty });
       createdFitAddon = new FitAddon();
 

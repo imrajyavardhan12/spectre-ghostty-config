@@ -1,5 +1,6 @@
 import type { ITerminalOptions, ITheme } from "ghostty-web";
 import type { ConfigValues } from "@/lib/store/config-store";
+import { GHOSTTY_FONT_STACK } from "@/lib/ghostty/preview-font";
 import { normalizePaletteEntries, parsePaletteEntry } from "@/lib/utils/palette";
 import { toCssColor } from "@/lib/utils/ghostty-color";
 
@@ -96,21 +97,13 @@ function formatCssFontFamily(family: string): string {
 }
 
 function mapFontFamily(fontFamily: unknown): string {
-  if (Array.isArray(fontFamily)) {
-    const families = fontFamily
-      .filter((family): family is string => typeof family === "string")
-      .map((family) => family.trim())
-      .filter(Boolean)
-      .map(formatCssFontFamily);
+  const families = (Array.isArray(fontFamily) ? fontFamily : [fontFamily])
+    .filter((family): family is string => typeof family === "string")
+    .map((family) => family.trim())
+    .filter(Boolean)
+    .map(formatCssFontFamily);
 
-    return families.length > 0 ? [...families, "monospace"].join(", ") : "monospace";
-  }
-
-  if (typeof fontFamily === "string" && fontFamily.trim() !== "") {
-    return fontFamily;
-  }
-
-  return "monospace";
+  return [...families, GHOSTTY_FONT_STACK].join(", ");
 }
 
 export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): ITerminalOptions {

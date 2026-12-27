@@ -34,7 +34,7 @@ Spectre currently uses [`ghostty-web@0.4.0`](https://github.com/coder/ghostty-we
 
 The browser preview shows these settings, which the editor marks "In preview". Any other setting says "Not in preview" once you change it.
 
-- font family and font size
+- font family and font size, with Ghostty's own JetBrains Mono as the default and the backup
 - foreground, background, background opacity, cursor, selection, and 16-color palette values, set directly or by a built-in `theme`
 - cursor style and cursor blinking
 
