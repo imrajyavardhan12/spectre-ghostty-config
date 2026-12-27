@@ -127,6 +127,57 @@ describe("ConfigActions", () => {
     expect(shareButton).toHaveTextContent("Link Copied!");
   });
 
+  it("reports a share link that couldn't be copied", async () => {
+    act(() => {
+      useConfigStore.getState().setValue("font-size", 16);
+    });
+    writeText.mockRejectedValue(new Error("clipboard permission denied"));
+    const onClipboardStatus = vi.fn();
+    render(<ConfigActions onClipboardStatus={onClipboardStatus} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("button", { name: "Share" })).not.toHaveTextContent("Link Copied!");
+    expect(onClipboardStatus).toHaveBeenLastCalledWith({
+      message: "Couldn’t copy the share link. Check clipboard permission and try again.",
+      isError: true,
+    });
+  });
+
+  it.each(["succeeds", "fails"])("keeps the newer result when an older copy %s late", async (outcome) => {
+    act(() => {
+      useConfigStore.getState().setValue("font-size", 16);
+    });
+    const older = Promise.withResolvers<void>();
+    writeText.mockReturnValueOnce(older.promise).mockResolvedValueOnce(undefined);
+    const onClipboardStatus = vi.fn();
+    render(<ConfigActions onClipboardStatus={onClipboardStatus} />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("button", { name: "Link Copied!" })).toBeInTheDocument();
+
+    await act(async () => {
+      if (outcome === "succeeds") older.resolve();
+      else older.reject(new Error("clipboard permission denied"));
+      await Promise.resolve();
+    });
+
+    expect(screen.getByRole("button", { name: "Link Copied!" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeInTheDocument();
+    expect(onClipboardStatus).toHaveBeenCalledTimes(1);
+    expect(onClipboardStatus).toHaveBeenLastCalledWith({
+      message: "Share link copied to the clipboard",
+      isError: false,
+    });
+  });
+
   it("keeps icon-only actions named for assistive technology in compact mode", () => {
     render(<ConfigActions compact />);
 
@@ -153,7 +204,26 @@ describe("ConfigFileContent", () => {
 
     const region = screen.getByRole("region", { name: "Generated config" });
     expect(region).toHaveTextContent("font-size = 16");
-    expect(region).toHaveTextContent("1");
+
+    const lineCount = useConfigStore.getState().exportConfig().split("\n").length;
+    const lineNumbers = Array.from(region.querySelectorAll("pre [aria-hidden]"), (el) => el.textContent);
+    expect(lineNumbers).toEqual(Array.from({ length: lineCount }, (_, i) => String(i + 1)));
+  });
+
+  it("shows a copy failure above the config, then clears it", async () => {
+    writeText.mockRejectedValue(new Error("clipboard permission denied"));
+    render(<ConfigFileContent />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Couldn’t copy to the clipboard.");
+
+    act(() => {
+      vi.advanceTimersByTime(8000);
+    });
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("shows warnings for settings that need a newer Ghostty than the selected target", () => {
@@ -199,7 +269,7 @@ describe("ConfigOutput", () => {
 });
 
 describe("ClipboardStatusNotice", () => {
-  it("keeps a live status region mounted and announces errors", () => {
+  it("keeps a live status region mounted and shows only errors on screen", () => {
     const { rerender } = render(<ClipboardStatusNotice status={null} />);
     expect(screen.getByRole("status")).toBeEmptyDOMElement();
 
@@ -209,5 +279,10 @@ describe("ClipboardStatusNotice", () => {
       />
     );
     expect(screen.getByRole("status")).toHaveTextContent("Couldn’t copy to the clipboard.");
+    expect(screen.getByRole("status")).not.toHaveClass("sr-only");
+
+    rerender(<ClipboardStatusNotice status={{ message: "Config copied to the clipboard", isError: false }} />);
+    expect(screen.getByRole("status")).toHaveTextContent("Config copied to the clipboard");
+    expect(screen.getByRole("status")).toHaveClass("sr-only");
   });
 });
