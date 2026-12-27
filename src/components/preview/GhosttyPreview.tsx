@@ -9,6 +9,7 @@ import {
   getPreviewSignature,
   mapConfigToTerminalOptions,
   resolvePreviewColors,
+  resolveTitleColor,
   resolveWindowColors,
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
@@ -306,6 +307,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
 
   const { background, foreground } = resolvePreviewColors(config);
   const isGtkDecoration = clientOS === "linux";
+  const softTitleColor = resolveTitleColor(background, foreground, 0.6);
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5">
@@ -327,12 +329,15 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
                 ))}
               </div>
             )}
-            <span className={cn("text-xs", !isGtkDecoration && "ml-1 opacity-60")} style={{ color: foreground }}>
+            <span
+              className={cn("text-xs", !isGtkDecoration && "ml-1")}
+              style={{ color: isGtkDecoration ? resolveTitleColor(background, foreground, 1) : softTitleColor }}
+            >
               Ghostty Preview
             </span>
             <span className="flex-1" />
             {loadingState === "ready" && gridSize && (
-              <span className="font-mono text-[11px] opacity-60" style={{ color: foreground }}>
+              <span className="font-mono text-[11px]" style={{ color: softTitleColor }}>
                 {gridSize.cols}×{gridSize.rows}
               </span>
             )}

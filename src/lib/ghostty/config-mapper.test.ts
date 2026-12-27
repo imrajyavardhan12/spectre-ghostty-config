@@ -1,11 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import catalog from '../../../public/ghostty-themes.json';
 import {
+  contrastRatio,
   getPreviewSignature,
   mapConfigToTerminalOptions,
   mapConfigToTheme,
   PREVIEW_BACKDROP,
   resolvePreviewColors,
+  resolveTitleColor,
 } from '@/lib/ghostty/config-mapper';
 
 describe('config mapper', () => {
@@ -99,6 +102,33 @@ describe('config mapper', () => {
 
       expect(theme.black).toBe('#000000');
       expect(theme.red).toBe('#ff0000');
+    });
+  });
+
+  describe('resolveTitleColor', () => {
+    it('measures contrast as WCAG does', () => {
+      expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
+      expect(contrastRatio('#ffffff', '#767676')).toBeCloseTo(4.54, 2);
+    });
+
+    it('softens the text color where it stays readable, and uses more of it where it does not', () => {
+      expect(resolveTitleColor('#000000', '#ffffff', 0.6)).toBe('#999999');
+      // Rose Pine Dawn
+      expect(resolveTitleColor('#faf4ed', '#575279', 0.6)).toBe('#575279');
+      expect(resolveTitleColor('#ffffff', '#eeeeee', 0.6)).toBe('#000000');
+      expect(resolveTitleColor('#101010', '#202020', 0.6)).toBe('#ffffff');
+    });
+
+    it.each([0.6, 1])('is readable in every built-in theme at strength %d', (strength) => {
+      const faint = catalog.themes.filter(
+        ({ background, foreground }) =>
+          contrastRatio(resolveTitleColor(background, foreground, strength), background) < 4.5
+      );
+      expect(faint.map(({ name }) => name)).toEqual([]);
+    });
+
+    it('leaves colors it cannot read alone', () => {
+      expect(resolveTitleColor('#ffffff', 'cell-background', 0.6)).toBe('cell-background');
     });
   });
 
