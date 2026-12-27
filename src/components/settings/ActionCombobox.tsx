@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ComponentProps } from "react";
 import { flushSync } from "react-dom";
 import { Check, ChevronsUpDown, AlertTriangle, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -47,8 +47,23 @@ const CATEGORY_INFO: Record<ActionCategory, { label: string; order: number }> = 
     basic: { label: "Basic", order: 10 },
 };
 
-// The arrow keys work, and a screen reader says which option is highlighted, only while the list has focus.
-const focusOnMount = (element: HTMLElement | null) => element?.focus();
+/**
+ * A list without a search field, so it takes focus itself: only then do the arrow keys work and does a screen
+ * reader say which option is highlighted. cmdk always renders tabIndex -1, which Tab skips.
+ */
+function FocusedCommandList(props: ComponentProps<typeof CommandList>) {
+    const ref = useRef<HTMLDivElement>(null);
+
+    // An effect, because cmdk attaches a ref again whenever the highlight moves.
+    useLayoutEffect(() => {
+        const list = ref.current;
+        if (!list) return;
+        list.tabIndex = 0;
+        list.focus();
+    }, []);
+
+    return <CommandList ref={ref} {...props} />;
+}
 
 // Group actions by category
 function groupActionsByCategory(actions: KeybindAction[]): Map<ActionCategory, KeybindAction[]> {
@@ -187,7 +202,7 @@ export function ActionCombobox({
                     <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                 </Button>
             </PopoverTrigger>
-            <PopoverContent className="w-[400px] p-0" align="start">
+            <PopoverContent className="w-[400px] max-w-[calc(100vw-1rem)] p-0" align="start" collisionPadding={8}>
                 {pendingAction ? (
                     // Back and Add stay outside Command, which takes the Enter key for the highlighted option.
                     <>
@@ -207,8 +222,7 @@ export function ActionCombobox({
                         {pendingAction.paramOptions ? (
                             // Fixed options to choose from
                             <Command shouldFilter={false}>
-                                <CommandList
-                                    ref={focusOnMount}
+                                <FocusedCommandList
                                     label={`Options for ${pendingAction.action}`}
                                     className="max-h-[250px] outline-none"
                                 >
@@ -250,7 +264,7 @@ export function ActionCombobox({
                                             </CommandItem>
                                         ))}
                                     </CommandGroup>
-                                </CommandList>
+                                </FocusedCommandList>
                             </Command>
                         ) : (
                             // Free-form input

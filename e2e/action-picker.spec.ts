@@ -33,6 +33,26 @@ test("a keyboard user picks an action's option", async ({ page }) => {
   await expect(picker(page)).toHaveAccessibleName(`Keybind action: goto_split:${option}`);
 });
 
+test("a keyboard user moves between Back and the options", async ({ page }) => {
+  await chooseAction(page, "goto_split");
+  const back = page.getByRole("button", { name: /Back/ });
+  await page.keyboard.press("Shift+Tab");
+  await expect(back).toBeFocused();
+
+  // The pointer highlights an option without taking focus from Back.
+  const third = page.getByRole("option").nth(2);
+  await third.hover();
+  await expect(third).toHaveAttribute("aria-selected", "true");
+  await expect(back).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("listbox")).toBeFocused();
+  const option = (await page.getByRole("option").nth(3).textContent())!.trim();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await expect(picker(page)).toHaveAccessibleName(`Keybind action: goto_split:${option}`);
+});
+
 test("a keyboard user types an action's parameter", async ({ page }) => {
   await chooseAction(page, "goto_tab");
   await page.keyboard.type("3");
@@ -70,3 +90,14 @@ for (const action of ["goto_split", "goto_tab"]) {
     expect(results.violations).toEqual([]);
   });
 }
+
+test("the action picker fits on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await chooseAction(page, "goto_tab");
+  await expect(page.getByRole("button", { name: "Add", exact: true })).toBeInViewport({ ratio: 1 });
+  const popover = page.locator("[data-slot=popover-content]");
+  await expect.poll(async () => {
+    const box = (await popover.boundingBox())!;
+    return box.x >= 0 && box.x + box.width <= 360;
+  }).toBe(true);
+});
