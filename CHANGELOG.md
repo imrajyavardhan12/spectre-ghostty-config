@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Changed
+
+- Spectre draws the preview's terminal itself. Ghostty's engine still works out every character and color. Rows are sized the way Ghostty sizes them, blocks and lines join up without gaps, and an edit shows at once instead of after a pause. When the sample doesn't fit, it leaves lines out, the palette last, instead of scrolling. Text in the preview can no longer be selected, which used to replace what was on the clipboard.
+
 ### Fixed
 
 - The preview draws with JetBrains Mono, Ghostty's own font, when no font is set, and falls back to it for a font that isn't installed. It used the browser's default monospace font, often Courier.

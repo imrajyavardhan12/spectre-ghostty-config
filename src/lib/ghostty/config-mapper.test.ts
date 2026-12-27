@@ -46,6 +46,14 @@ describe('config mapper', () => {
       expect(options.cursorBlink).toBe(true);
     });
 
+    it('keeps the font size to one that can be drawn and read', () => {
+      const sizes = [undefined, '', 0, 0.01, 1, -5, 4, 13.5, 255, 5000];
+
+      expect(sizes.map((size) => mapConfigToTerminalOptions({ 'font-size': size }).fontSize)).toEqual([
+        13, 13, 4, 4, 4, 4, 4, 13.5, 255, 255,
+      ]);
+    });
+
     it('blinks the cursor unless that is turned off, as Ghostty does', () => {
       const values = [undefined, '', true, 'true', false, 'false'];
       const blinks = (reducedMotion: boolean) =>
