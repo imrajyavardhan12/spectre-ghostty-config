@@ -18,7 +18,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Changed
 
 - The themes page and the preview load Ghostty's built-in themes from one file that Spectre serves itself, instead of fetching the list and each theme from GitHub. All 819 themes are there at once, so there is no "Load all themes" step, GitHub's rate limit can't break the page, and a search or filter covers every theme straight away. The page lists the themes of the Ghostty release Spectre targets, not ones added to the collection since.
-- The Content-Security-Policy no longer allows connections to `api.github.com` and `raw.githubusercontent.com`, because nothing uses them now.
+- The Content-Security-Policy allows only Spectre's own site. GitHub's hosts, the Vercel hosts, `blob:` scripts and workers, and `data:` fonts are gone, because nothing uses them now.
 
 ### Fixed
 

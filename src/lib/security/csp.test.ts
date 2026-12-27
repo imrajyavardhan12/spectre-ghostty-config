@@ -15,21 +15,17 @@ describe("buildCsp", () => {
     expect(parsed["manifest-src"]).toEqual(["'self'"]);
   });
 
-  it("lists every external origin the app actually uses in production", () => {
+  it("allows nothing but our own origin in production", () => {
     const parsed = parseCsp(buildCsp(false));
 
-    const scriptSrc = parsed["script-src"].join(" ");
-    expect(scriptSrc).toContain("https://*.vercel-insights.com");
-    expect(scriptSrc).toContain("https://*.vercel.com");
-    expect(scriptSrc).toContain("blob:");
-
-    // Only analytics leaves our origin: the themes are served with the app.
-    expect(parsed["connect-src"]).toEqual(["'self'", "https://*.vercel-insights.com", "https://*.vercel.com"]);
-
-    const imgSrc = parsed["img-src"].join(" ");
-    expect(imgSrc).toContain("data:");
-    // No remote host: every image Spectre shows ships with it or is inlined.
-    expect(imgSrc).not.toMatch(/https?:/);
+    expect(parsed["script-src"]).toEqual(["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"]);
+    expect(parsed["style-src"]).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(parsed["img-src"]).toEqual(["'self'", "data:"]);
+    expect(parsed["font-src"]).toEqual(["'self'"]);
+    expect(parsed["connect-src"]).toEqual(["'self'"]);
+    expect(parsed["worker-src"]).toEqual(["'none'"]);
+    // Whatever directive is added later: no other host, and no blob: URLs.
+    expect(buildCsp(false)).not.toMatch(/https?:|wss?:|blob:|\*/);
   });
 
   it("sets upgrade-insecure-requests in production", () => {
@@ -64,25 +60,10 @@ describe("buildCsp", () => {
     expect(buildCsp(false)).not.toMatch(/vercel-scripts/);
   });
 
-  it("does not require the Google Fonts hosts (next/font self-hosts)", () => {
-    const parsed = parseCsp(buildCsp(false));
-    const fontSrc = parsed["font-src"].join(" ");
-    const styleSrc = parsed["style-src"].join(" ");
-
-    expect(fontSrc).not.toContain("fonts.gstatic.com");
-    expect(styleSrc).not.toContain("fonts.googleapis.com");
-  });
-
   it("allows WASM compilation without reopening broad JavaScript eval in production", () => {
     const parsed = parseCsp(buildCsp(false));
     expect(parsed["script-src"]).toContain("'wasm-unsafe-eval'");
     expect(parsed["script-src"]).not.toContain("'unsafe-eval'");
-  });
-
-  it("allows WASM helpers via blob: in script-src and worker-src", () => {
-    const parsed = parseCsp(buildCsp(false));
-    expect(parsed["script-src"]).toContain("blob:");
-    expect(parsed["worker-src"]).toContain("blob:");
   });
 });
 
