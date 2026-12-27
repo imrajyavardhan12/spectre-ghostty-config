@@ -27,21 +27,22 @@ Track Ghostty compatibility separately from the Spectre app version.
    bun run test:e2e
    ```
 
-3. Update `CHANGELOG.md`.
-4. Bump `package.json` version and `src/lib/version.ts` together. For a new minor or major line, also update `spectreReleaseLine` (and `verifiedOn`, after re-running `bun run schema:check`) in `compatibility.json`, plus the matching rows in `COMPATIBILITY.md` and `README.md`. `src/lib/compatibility.test.ts` fails until they agree.
-5. Run the version sync test (`src/lib/version.test.ts`) as part of the full test suite.
-6. Commit the release change:
+3. Run `bun audit --prod`, which leaves out most development tools. Update what it reports, or say in the release PR why it can wait.
+4. Update `CHANGELOG.md`.
+5. Bump `package.json` version and `src/lib/version.ts` together. For a new minor or major line, also update `spectreReleaseLine` (and `verifiedOn`, after re-running `bun run schema:check`) in `compatibility.json`, plus the matching rows in `COMPATIBILITY.md` and `README.md`. `src/lib/compatibility.test.ts` fails until they agree.
+6. Run the version sync test (`src/lib/version.test.ts`) as part of the full test suite.
+7. Commit the release change:
 
    ```bash
-   git add package.json src/lib/version.ts CHANGELOG.md compatibility.json COMPATIBILITY.md README.md
+   git add package.json bun.lock src/lib/version.ts CHANGELOG.md compatibility.json COMPATIBILITY.md README.md
    git commit -m "chore: release vX.Y.Z"
    ```
 
-7. Tag and push:
+8. Tag and push:
 
    ```bash
    git tag vX.Y.Z
    git push origin main --tags
    ```
 
-8. Draft a GitHub Release using the changelog notes.
+9. Draft a GitHub Release using the changelog notes.

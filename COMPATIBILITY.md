@@ -32,13 +32,13 @@ Spectre currently uses [`ghostty-web@0.4.0`](https://github.com/coder/ghostty-we
 
 [libghostty-vt 1.0.0](https://mitchellh.com/writing/libghostty-1-0) shipped on 2026-11-06 with a stable C ABI and official WebAssembly builds. `ghostty-web@0.4.0` bundles a pre-1.0 build with a different API, so the preview stays on `ghostty-web` until it releases a version built on libghostty-vt 1.0.
 
-The browser preview maps these settings:
+The browser preview shows these settings, which the editor marks "In preview". Any other setting says "Not in preview" once you change it.
 
 - font family and font size
-- foreground, background, background opacity, cursor, selection, and 16-color palette values
+- foreground, background, background opacity, cursor, selection, and 16-color palette values, set directly or by a built-in `theme`
 - cursor style and cursor blinking
 
-These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and cursor blinking is enabled only for a boolean `true` value. `background-opacity` is previewed against the plain page behind the preview, so nothing shows through it. Colors you don't set use Ghostty's defaults. `cell-foreground` and `cell-background` are previewed as the window's colors, not each cell's.
+These mappings are approximate where the web engine has a narrower API. For example, `block_hollow` is previewed as `block`, and the cursor blinks unless `cursor-style-blink` is off, or unset on a device that asks for reduced motion. `background-opacity` is previewed against the plain page behind the preview, so nothing shows through it. Colors you don't set use Ghostty's defaults. `cell-foreground` and `cell-background` are previewed as the window's colors, not each cell's. `cursor-text` isn't shown, because the web engine doesn't draw it.
 
 It does **not** claim pixel-for-pixel parity with native Ghostty. In particular, it does not reproduce native window chrome and compositor behavior, platform integrations, shell integration, clipboard policy, keybindings, commands, notifications, quick terminal behavior, custom shaders, installed-font availability, or every renderer-specific setting.
 

@@ -26,8 +26,14 @@ describe("generateDemoContent", () => {
     expect(widest(content)).toBeLessThanOrEqual(cols);
   });
 
-  it.each([36, 60])("writes inverse text in the given window colors at %i columns", (cols) => {
-    const colors = { background: "#102030", foreground: "#ffeedd" };
+  it.each([36, 60])("writes inverse and selected text in the given colors at %i columns", (cols) => {
+    const colors = {
+      background: "#102030",
+      foreground: "#ffeedd",
+      selectionBackground: "#0000ff",
+      selectionForeground: "#ffff00",
+    };
+    expect(generateDemoContent(null, "macos", cols, colors)).toContain("\x1b[38;2;255;255;0;48;2;0;0;255mSelected");
     expect(generateDemoContent(null, "macos", cols, colors)).toContain("\x1b[38;2;16;32;48;48;2;255;238;221mInverse");
     expect(generateDemoContent(null, "macos", cols)).toContain("\x1b[7mInverse");
   });

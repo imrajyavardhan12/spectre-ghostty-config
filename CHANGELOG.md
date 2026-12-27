@@ -14,6 +14,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - The keybind action picker lists the search actions, `scroll_to_row`, `toggle_readonly`, `prompt_tab_title`, `set_tab_title` and `set_surface_title`. Imports no longer call them unverified.
+- Settings the preview can show are marked "In preview" in the editor, and any other setting says "Not in preview" once you change it.
+- The preview's sample text includes selected text, so the selection colors show without selecting any.
 
 ### Changed
 
@@ -34,6 +36,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - A duration can't have a space between its number and unit (`5 s`). Saved and shared ones lose the space.
 - A number too large for Ghostty, which reads it as infinity, and a `mouse-scroll-multiplier` with separate values are reported as valid but not supported by Spectre, instead of invalid, in every form Ghostty reads.
 - `link` no longer suggests a value, because Ghostty can't read the option yet.
+- The preview's cursor blinks when `cursor-style-blink` isn't set, as Ghostty's does. It stays steady on a device that asks for reduced motion.
 - The title and size at the top of the preview are readable whatever the theme's colors. They were too faint in 340 of the 819 built-in themes, including most light ones.
 
 ### Security

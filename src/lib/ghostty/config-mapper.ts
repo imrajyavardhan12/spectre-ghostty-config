@@ -59,10 +59,10 @@ function mapCursorStyle(style: string): "block" | "underline" | "bar" {
   }
 }
 
-function mapCursorBlink(blink: unknown): boolean {
-  if (typeof blink === "boolean") return blink;
-  if (typeof blink === "string") return blink === "true";
-  return false;
+/** Unset, Ghostty's cursor blinks. Someone who asked for less motion gets that only by setting it. */
+function mapCursorBlink(blink: unknown, reducedMotion: boolean): boolean {
+  if (blink === undefined || blink === null || blink === "") return !reducedMotion;
+  return blink !== false && blink !== "false";
 }
 
 const CSS_GENERIC_FONT_FAMILIES = new Set([
@@ -113,11 +113,11 @@ function mapFontFamily(fontFamily: unknown): string {
   return "monospace";
 }
 
-export function mapConfigToTerminalOptions(config: ConfigValues): ITerminalOptions {
+export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): ITerminalOptions {
   const fontSize = (config["font-size"] as number) || 13;
   const fontFamily = mapFontFamily(config["font-family"]);
   const cursorStyle = mapCursorStyle((config["cursor-style"] as string) || "block");
-  const cursorBlink = mapCursorBlink(config["cursor-style-blink"]);
+  const cursorBlink = mapCursorBlink(config["cursor-style-blink"], reducedMotion);
 
   return {
     cols: 80,
@@ -274,9 +274,10 @@ export function resolvePreviewColors(config: ConfigValues) {
  */
 export function getPreviewSignature(
   config: ConfigValues,
-  appliedTheme: string | null = null
+  appliedTheme: string | null = null,
+  reducedMotion = false
 ): string {
-  const options = mapConfigToTerminalOptions(config);
+  const options = mapConfigToTerminalOptions(config, reducedMotion);
 
   return JSON.stringify({
     fontSize: options.fontSize,
