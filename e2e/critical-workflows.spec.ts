@@ -1366,7 +1366,7 @@ test("closing the search palette gives focus back to where it was opened", async
   await page.keyboard.press("Escape");
   await expect(button).toBeFocused();
 
-  const field = page.locator("#option-font-size input").first();
+  const field = page.locator('#option-font-size input[type="number"]');
   await field.focus();
   await page.keyboard.press("ControlOrMeta+k");
   await expect(palette).toBeVisible();
@@ -1474,7 +1474,7 @@ test("focus follows the preview when it docks, collapses or changes size", async
 test("an import started from the search palette gives focus back to where it was opened", async ({ page }) => {
   await page.goto("/editor");
   await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
-  const field = page.locator("#option-font-size input").first();
+  const field = page.locator('#option-font-size input[type="number"]');
   await field.focus();
   await page.keyboard.press("ControlOrMeta+k");
   const fileChooserPromise = page.waitForEvent("filechooser");
