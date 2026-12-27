@@ -667,6 +667,11 @@ const UNLISTED_ACTIONS: KeybindAction[] = [
 
 const ACTIONS_BY_NAME = new Map([...KEYBIND_ACTIONS, ...UNLISTED_ACTIONS].map((action) => [action.action, action]));
 
+/** An action Ghostty has, by its exact name. */
+export function findKeybindAction(name: string): KeybindAction | undefined {
+  return ACTIONS_BY_NAME.get(name);
+}
+
 export interface ValidationResult {
   valid: boolean;
   errors: string[];
@@ -827,7 +832,7 @@ export function validateTriggerSequence(triggerSeq: string): TriggerSequenceVali
   return result;
 }
 
-const INTEGER_PARAMETERS: Record<"i16" | "isize" | "usize", [min: bigint, max: bigint]> = {
+export const INTEGER_PARAMETERS: Record<"i16" | "isize" | "usize", [min: bigint, max: bigint]> = {
   i16: [BigInt(-32768), BigInt(32767)],
   isize: [-(BigInt(1) << BigInt(63)), (BigInt(1) << BigInt(63)) - BigInt(1)],
   usize: [BigInt(0), (BigInt(1) << BigInt(64)) - BigInt(1)],
@@ -1099,6 +1104,13 @@ export function validateKeybindFields(trigger: string, action: string): { trigge
 const FUTURE_ACTION_NAME_PATTERN = /^[a-z][a-z0-9_]*$/;
 const UNKNOWN_ACTION_ERROR_PATTERN = /^Unknown action: "([^"]+)"$/;
 
+/** The note for an action a newer Ghostty may have, or null for a name no action could have. */
+export function unknownActionWarning(name: string): string | null {
+  return FUTURE_ACTION_NAME_PATTERN.test(name)
+    ? `Action "${name}" is not in Spectre's Ghostty target. Ghostty runtime support is unverified.`
+    : null;
+}
+
 /**
  * Validate source-file keybind syntax without coupling imports to Spectre's
  * pinned action-name list. Structurally valid future action names remain
@@ -1114,14 +1126,9 @@ export function validateImportedKeybind(
   const validation = validateKeybind(keybind);
   const runtimeWarnings: string[] = [];
   const errors = validation.errors.filter((error) => {
-    const unknownAction = error.match(UNKNOWN_ACTION_ERROR_PATTERN);
-    if (!unknownAction || !FUTURE_ACTION_NAME_PATTERN.test(unknownAction[1])) {
-      return true;
-    }
-
-    runtimeWarnings.push(
-      `Action "${unknownAction[1]}" is not in Spectre's Ghostty target. Ghostty runtime support is unverified.`
-    );
+    const warning = unknownActionWarning(error.match(UNKNOWN_ACTION_ERROR_PATTERN)?.[1] ?? "");
+    if (warning === null) return true;
+    runtimeWarnings.push(warning);
     return false;
   });
 

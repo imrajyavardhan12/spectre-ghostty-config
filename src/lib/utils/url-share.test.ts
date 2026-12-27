@@ -97,11 +97,11 @@ describe('url-share', () => {
       expect(decoded?.config['config-file']).toEqual(['?local', '/etc/ghostty/config']);
     });
 
-    it('should preserve editor-valid duration whitespace forms', () => {
+    it('should repair a space before a duration unit', () => {
       const encoded = encodeConfig({ 'resize-overlay-duration': '1 h 30 m' });
       const decoded = decodeConfig(encoded);
 
-      expect(decoded?.config['resize-overlay-duration']).toBe('1 h 30 m');
+      expect(decoded?.config['resize-overlay-duration']).toBe('1h 30m');
     });
 
     it('should preserve Ghostty keybind chains and key table forms', () => {

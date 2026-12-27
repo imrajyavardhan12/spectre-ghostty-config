@@ -108,4 +108,18 @@ describe('ThemeInput', () => {
     openList();
     expect(screen.getByRole('option', { name: new RegExp(`^${added}`) }).textContent).not.toContain('Needs');
   });
+
+  it('explains a light and dark pair instead of offering half of one', () => {
+    render(<ThemeInput option={option} />);
+    openList();
+    const search = screen.getByPlaceholderText('Search themes...');
+
+    fireEvent.change(search, { target: { value: 'light:Dracula' } });
+    expect(screen.getByText(/use light:First Theme,dark:Second Theme/)).toBeTruthy();
+    expect(screen.queryByRole('option', { name: /^Use/ })).toBeNull();
+
+    fireEvent.change(search, { target: { value: 'light:Dracula,dark:Nord' } });
+    fireEvent.click(screen.getByRole('option', { name: /^Use/ }));
+    expect(useConfigStore.getState().config.theme).toBe('light:Dracula,dark:Nord');
+  });
 });

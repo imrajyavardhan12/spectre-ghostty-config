@@ -13,15 +13,12 @@ import {
   createConfigValues,
   normalizeConfigValues,
 } from "@/lib/utils/config-normalization";
-import {
-  parseZigInteger,
-  validateConfigValue,
-  validateGhosttyColor,
-} from "@/lib/utils/config-validation";
+import { validateConfigValue, validateGhosttyColor } from "@/lib/utils/config-validation";
 import { getChoiceRemovedIn, shortGhosttyVersion } from "@/lib/ghostty-versions";
 import { parsePaletteEntryDetailed } from "@/lib/utils/palette";
 import { validateImportedKeybind } from "@/lib/utils/keybind-validation";
-import { readZigFloat } from "@/lib/utils/zig-numbers";
+import { parseGhosttyBoolean, parseNamedFields } from "@/lib/utils/text-formats";
+import { parseZigInteger, readZigFloat } from "@/lib/utils/zig-numbers";
 
 export type ImportInstructionDisposition =
   | "retained"
@@ -43,9 +40,7 @@ export type ImportDiagnosticCode =
   | "malformed-line"
   | "invalid-boolean"
   | "invalid-number"
-  | "invalid-limit"
-  | "invalid-escape"
-  | "invalid-padding"
+  | "invalid-format"
   | "unsupported-number-form"
   | "unsupported-number-range"
   | "number-out-of-range"
@@ -163,8 +158,6 @@ function appendValue(
   }
 }
 
-const TRUE_BOOLEAN_TOKENS = new Set(["1", "t", "T", "true"]);
-const FALSE_BOOLEAN_TOKENS = new Set(["0", "f", "F", "false"]);
 // Ghostty's Limit type also takes the word `unlimited`.
 const UNLIMITED_NUMBER_OPTIONS = new Set(["scrollback-limit-bytes", "clipboard-write-limit-bytes"]);
 
@@ -173,16 +166,10 @@ const BOOLEAN_ENUM_OPTIONS = new Set(["window-decoration", "cursor-style-blink"]
 // Two names Ghostty gives the same position.
 const CENTER_ALIAS = { key: "background-image-position", from: "center-center", to: "center" };
 
-function parseBoolean(value: string): boolean | null {
-  if (TRUE_BOOLEAN_TOKENS.has(value)) return true;
-  if (FALSE_BOOLEAN_TOKENS.has(value)) return false;
-  return null;
-}
-
 /** The choice a value names, for the few that Ghostty lets you spell more than one way. */
 function parseEnumChoice(key: string, value: string): string {
   if (key === CENTER_ALIAS.key && value === CENTER_ALIAS.from) return CENTER_ALIAS.to;
-  const parsed = BOOLEAN_ENUM_OPTIONS.has(key) ? parseBoolean(value) : null;
+  const parsed = BOOLEAN_ENUM_OPTIONS.has(key) ? parseGhosttyBoolean(value) : null;
   return parsed === null ? value : String(parsed);
 }
 
@@ -216,21 +203,10 @@ function parseInteger(
   return { status: "valid", value: Number(parsed) };
 }
 
+/** `precision:1,discrete:3`. A field without a number goes back to its default. */
 function isValidMouseScrollMultiplier(value: string): boolean {
-  const entries = value.split(",");
-  if (entries.length === 0 || entries.some((entry) => entry.trim() === "")) {
-    return false;
-  }
-
-  return entries.every((entry) => {
-    const separator = entry.indexOf(":");
-    if (separator <= 0) return false;
-    const key = entry.slice(0, separator).trim();
-    const rawNumber = entry.slice(separator + 1).trim();
-    if (key !== "precision" && key !== "discrete") return false;
-    const float = readZigFloat(rawNumber);
-    return float?.kind === "decimal" && Number.isFinite(Number(float.text));
-  });
+  const fields = parseNamedFields(value, ["precision", "discrete"]);
+  return fields?.every(({ value: number }) => number === "" || readZigFloat(number) !== null) ?? false;
 }
 
 function parseNumber(option: NumberOption, value: string): NumberParseResult {
@@ -240,10 +216,8 @@ function parseNumber(option: NumberOption, value: string): NumberParseResult {
     // The editor has no way to show infinity or a hexadecimal fraction.
     if (float.kind === "other") return { status: "unsupported-form" };
     const parsed = Number(float.text);
-    if (!Number.isFinite(parsed)) return { status: "invalid" };
-    if (option.floatBits === 32 && !Number.isFinite(Math.fround(parsed))) {
-      return { status: "invalid" };
-    }
+    // Ghostty reads a number too large for its type as infinity.
+    if (!Number.isFinite(option.floatBits === 32 ? Math.fround(parsed) : parsed)) return { status: "unsupported-form" };
     // Keep the user's finite decimal value for stable re-export. Ghostty will
     // apply f32 rounding internally for f32-backed options.
     return { status: "valid", value: parsed };
@@ -423,7 +397,7 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
 
     switch (option.type) {
       case "boolean": {
-        const parsed = parseBoolean(value);
+        const parsed = parseGhosttyBoolean(value);
         if (parsed === null) {
           rejectValue(
             "invalid-boolean",
@@ -587,25 +561,19 @@ export function analyzeGhosttyConfig(configString: string): ImportAnalysis {
         appendValue(candidateConfig, key, normalizedEntry);
         break;
       }
-      case "string":
-        if (option.repeatable) {
-          appendValue(candidateConfig, key, value, false);
-        } else {
-          const validation = validateConfigValue(option, value);
-          if (!validation.valid) {
-            rejectValue(
-              key === "selection-word-chars"
-                ? "invalid-escape"
-                : key.startsWith("window-padding-")
-                  ? "invalid-padding"
-                  : "invalid-limit",
-              validation.errors.join(" ")
-            );
-            return;
-          }
-          candidateConfig[key] = value;
+      case "string": {
+        const validation = validateConfigValue(option, value);
+        if (!validation.valid) {
+          rejectValue("invalid-format", validation.errors.join(" "));
+          return;
         }
+        for (const warning of validation.warnings) {
+          diagnostics.push({ code: "keybind-runtime-dependent", severity: "warning", lineNumber, key, rawValue, message: warning });
+        }
+        if (option.repeatable) appendValue(candidateConfig, key, value, false);
+        else candidateConfig[key] = value;
         break;
+      }
       default:
         candidateConfig[key] = value;
     }

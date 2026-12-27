@@ -68,6 +68,22 @@ test("the editor has no automatically detectable WCAG A or AA violations", async
   expect(await findAccessibilityViolations(page)).toEqual([]);
 });
 
+test("the editor's explanations of text Ghostty rejects have no detectable violations", async ({ page }) => {
+  await page.goto("/editor");
+  await page.getByRole("button", { name: "Shell", exact: true }).click();
+  const env = page.locator("#option-env");
+  await env.getByRole("textbox").fill("OOPS");
+  await env.getByRole("textbox").press("Enter");
+  await expect(env.getByRole("alert")).toContainText("Use NAME=value.");
+  expect(await findAccessibilityViolations(page)).toEqual([]);
+
+  await page.getByRole("button", { name: "Colors", exact: true }).click();
+  await page.locator("#option-theme").getByRole("combobox").click();
+  await page.getByPlaceholder("Search themes...").fill("light:Dracula");
+  await expect(page.getByRole("status").filter({ hasText: "light:First Theme" })).toBeVisible();
+  expect(await findAccessibilityViolations(page)).toEqual([]);
+});
+
 test("the landing page has no automatically detectable WCAG A or AA violations", async ({
   page,
 }) => {

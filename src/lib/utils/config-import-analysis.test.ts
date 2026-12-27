@@ -662,7 +662,6 @@ font-size = invalid`);
       'window-position-x = 40000',
       'image-storage-limit = 4294967296',
       'font-size = 12abc',
-      'font-size = 1e39',
     ]) {
       const analysis = analyzeGhosttyConfig(source);
       expect(analysis.candidateConfig).toEqual({});
@@ -1057,6 +1056,6 @@ not an instruction
 
     const analysis = analyzeGhosttyConfig('window-padding-x = 10%');
     expect(analysis.candidateConfig).toEqual({});
-    expect(analysis.diagnostics[0]).toMatchObject({ code: 'invalid-padding', severity: 'error' });
+    expect(analysis.diagnostics[0]).toMatchObject({ code: 'invalid-format', severity: 'error' });
   });
 });

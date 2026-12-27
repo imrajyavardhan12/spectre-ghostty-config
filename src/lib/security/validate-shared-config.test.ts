@@ -237,11 +237,11 @@ describe("validateSharedConfig", () => {
     expect(result.config).toEqual({ "resize-overlay-duration": "1h30m" });
   });
 
-  it("accepts duration whitespace forms supported by the editor validator", () => {
+  it("removes the space before a duration unit that links could hold until 0.7.3", () => {
     const result = validateSharedConfig({
       "resize-overlay-duration": "1 h 30 m",
     });
-    expect(result.config).toEqual({ "resize-overlay-duration": "1 h 30 m" });
+    expect(result.config).toEqual({ "resize-overlay-duration": "1h 30m" });
   });
 
   it("rejects a duration with no unit", () => {

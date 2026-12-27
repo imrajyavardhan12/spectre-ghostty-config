@@ -8,6 +8,8 @@ import { SettingWrapper } from "./SettingWrapper";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
 import { StringOption } from "@/lib/schema/types";
 import { cn } from "@/lib/utils";
+import { hasValidationErrors, validateConfigValue } from "@/lib/utils/config-validation";
+import { ValidationMessages } from "./ValidationMessages";
 
 interface RepeatableTextInputProps {
   option: StringOption;
@@ -34,6 +36,10 @@ export function RepeatableTextInput({ option }: RepeatableTextInputProps) {
   const values = toStringArray(getValue(option.id));
   const modified = useIsModified(option.id);
   const [draftValue, setDraftValue] = useState("");
+  // Half-typed text isn't wrong yet: errors show once the user tries to add it.
+  const [showErrors, setShowErrors] = useState(false);
+  const draftValidation = validateConfigValue(option, draftValue.trim());
+  const hasErrors = showErrors && hasValidationErrors(draftValidation);
 
   const commitValues = (nextValues: string[]) => {
     const cleanedValues = nextValues.map((value) => value.trim()).filter(Boolean);
@@ -49,9 +55,14 @@ export function RepeatableTextInput({ option }: RepeatableTextInputProps) {
   const addValue = () => {
     const nextValue = draftValue.trim();
     if (!nextValue) return;
+    if (hasValidationErrors(draftValidation)) {
+      setShowErrors(true);
+      return;
+    }
 
     commitValues([...values, nextValue]);
     setDraftValue("");
+    setShowErrors(false);
   };
 
   const removeValue = (index: number) => {
@@ -81,26 +92,32 @@ export function RepeatableTextInput({ option }: RepeatableTextInputProps) {
       <div className="space-y-3">
         {values.length > 0 && (
           <div className="space-y-2">
-            {values.map((value, index) => (
-              <div
-                key={`${value}-${index}`}
-                className="flex items-center gap-2 rounded-md border border-border bg-muted/40 p-2"
-              >
-                <code className="flex-1 truncate text-sm text-foreground">
-                  {value}
-                </code>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
-                  onClick={() => removeValue(index)}
-                  aria-label={`Remove ${option.name} value ${index + 1}`}
-                >
-                  <X className="h-4 w-4" />
-                </Button>
-              </div>
-            ))}
+            {values.map((value, index) => {
+              const { errors, warnings } = validateConfigValue(option, value);
+              return (
+                <div key={`${value}-${index}`} className="rounded-md border border-border bg-muted/40 p-2">
+                  <div className="flex items-center gap-2">
+                    <code className="flex-1 truncate text-sm text-foreground">{value}</code>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="h-7 w-7 shrink-0 text-muted-foreground hover:text-destructive"
+                      onClick={() => removeValue(index)}
+                      aria-label={`Remove ${option.name} value ${index + 1}`}
+                    >
+                      <X className="h-4 w-4" />
+                    </Button>
+                  </div>
+                  {errors.length > 0 && (
+                    <p className="text-xs wrap-anywhere text-destructive-foreground">Ghostty rejects this line. {errors.join(" ")}</p>
+                  )}
+                  {warnings.length > 0 && (
+                    <p className="text-xs wrap-anywhere text-warning-foreground">{warnings.join(" ")}</p>
+                  )}
+                </div>
+              );
+            })}
           </div>
         )}
 
@@ -109,10 +126,14 @@ export function RepeatableTextInput({ option }: RepeatableTextInputProps) {
             id={option.id}
             type="text"
             value={draftValue}
-            onChange={(event) => setDraftValue(event.target.value)}
+            onChange={(event) => {
+              setDraftValue(event.target.value);
+              if (event.target.value === "") setShowErrors(false);
+            }}
             onKeyDown={handleKeyDown}
             placeholder={option.placeholder || `Add ${option.name.toLowerCase()}`}
-            className="font-mono"
+            aria-invalid={hasErrors}
+            className={cn("font-mono", hasErrors && "border-destructive focus-visible:ring-destructive/40")}
           />
           <Button
             type="button"
@@ -126,6 +147,7 @@ export function RepeatableTextInput({ option }: RepeatableTextInputProps) {
             <Plus className="h-4 w-4" />
           </Button>
         </div>
+        {hasErrors && <ValidationMessages result={draftValidation} />}
 
         {values.length > 0 && (
           <p className="text-xs text-muted-foreground">

@@ -1,5 +1,5 @@
 import type { ConfigValues } from "@/lib/schema/types";
-import { findTypingKeybinds, isTypingPaletteEntry, parseFields, spellsCommand } from "@/lib/security/typed-text";
+import { findTypingKeybinds, isTypingPaletteEntry, parseFields, spellsCommand, trimAnySpace } from "@/lib/security/typed-text";
 
 // Settings a recipient should consciously review before adopting a config
 // from someone else. Descriptions follow the Ghostty config reference.
@@ -38,7 +38,7 @@ const only = (...risky: string[]) => (values: string[]) => values.filter((value)
 /** A theme file can set any option, so a path is as good as another config. Names only reach themes already installed. */
 function isThemePath(value: string): boolean {
   // Ghostty reads a value with any of these as a light and dark pair.
-  const names = /[,=:]/.test(value) ? parseFields(value)?.map((side) => side.value) : [value];
+  const names = /[,=:]/.test(value) ? parseFields(value, trimAnySpace)?.map((side) => side.value) : [value];
   return names ? names.some((name) => /^\s*[/~]/.test(name)) : /[/~\\]/.test(value);
 }
 

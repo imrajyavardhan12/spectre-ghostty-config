@@ -131,8 +131,19 @@ describe("findSensitiveSettings", () => {
       'title:Odd,action:text:echo "a,b"',
       String.raw`title:Hi,action:"\x74ext:ls\\n""\u{1a0000}"`,
       String.raw`title:Hi,action:"text:ls\\n"" more"`,
+      // Ghostty takes spaces around an action's name in a palette entry, unlike in a keybind.
+      String.raw`title:Reset Font,action:text :ls\n`,
+      'title:Hi,action:" text\t:ls"',
+      String.raw`title:Hi,action:"esc :ls\\n"`,
+      'title:Hi,action:"cursor_key:normal:ls,application:ls"',
+      'title:Hi,action:cursor_key :normal:a',
+      // Ghostty 1.4 doesn't skip a no-break space, but the notice doesn't rely on that.
+      'title:Hi,\u00a0action:text:ls',
+      'title:Hi,action\u00a0:"text:ls"',
+      'title:Hi,action:"text:ls"\u00a0',
+      'title:Hi,action:\u00a0"text:ls"',
     ];
-    const harmless = ["clear", "title:Reset Font Style, action:csi:0m", "title:Tab,action:new_tab", 'title:"text:ls",action:reset'];
+    const harmless = ["clear", "title:Reset Font Style, action:csi:0m", "title:Prefix,action:text :x", "title:Tab,action:new_tab", 'title:"text:ls",action:reset'];
     expect(flagged("command-palette-entry", [...risky, ...harmless])).toEqual(risky);
   });
 
@@ -174,7 +185,7 @@ describe("findSensitiveSettings", () => {
   });
 
   it("flags theme files, which can set any option, but not theme names", () => {
-    for (const theme of ["/tmp/x", "~/x", "light:Nord,dark:/tmp/x", "light: ~/x, dark: Nord", String.raw`light:"\x2ftmp/x",dark:Nord`, String.raw`light:"\x2ftmp""\u{1a0000}",dark:Nord`]) {
+    for (const theme of ["/tmp/x", "~/x", "light:Nord,dark:/tmp/x", "light: ~/x, dark: Nord", String.raw`light:"\x2ftmp/x",dark:Nord`, String.raw`light:"\x2ftmp""\u{1a0000}",dark:Nord`, `light:\u00a0${String.raw`"\x2ftmp/x"`},dark:Nord`]) {
       expect(findSensitiveSettings({ theme })).toEqual([{ key: "theme", values: [theme], reason: "loads-config" }]);
     }
     expect(flagged("theme", "Rose Pine")).toEqual([]);

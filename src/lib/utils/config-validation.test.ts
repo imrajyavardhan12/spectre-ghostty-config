@@ -86,11 +86,13 @@ describe('validateConfigValue', () => {
     expect(validateConfigValue(durationOption, '100us').valid).toBe(true);
     expect(validateConfigValue(durationOption, '50µs').valid).toBe(true);
     expect(validateConfigValue(durationOption, '1w 2d').valid).toBe(true);
-    expect(validateConfigValue(durationOption, '1 h 30 m').valid).toBe(true);
     expect(validateConfigValue(durationOption, '0').valid).toBe(true);
+    expect(validateConfigValue(durationOption, '1h 0').valid).toBe(true);
   });
 
   it('rejects malformed duration values', () => {
+    expect(validateConfigValue(durationOption, '1 h 30 m').errors).toEqual(['Put the unit right after the number, such as 1s.']);
+    expect(validateConfigValue(durationOption, '99999999999999999999s').errors).toEqual(['Use a number up to 18446744073709551615.']);
     expect(validateConfigValue(durationOption, '1').errors).toContain('A duration without a unit is only valid when it is exactly 0.');
     expect(validateConfigValue(durationOption, '1.5s').errors).toContain('Duration values must use whole numbers followed by units.');
     expect(validateConfigValue(durationOption, '10fortnights').errors).toContain('Unknown duration unit "fortnights". Use y, w, d, h, m, s, ms, us, µs, or ns.');

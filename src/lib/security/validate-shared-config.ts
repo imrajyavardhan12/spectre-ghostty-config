@@ -52,9 +52,9 @@ function validateValueForOption(
     case "string": {
       if (option.repeatable) return validateRepeatableStringValue(rawValue);
       // Older presets put padding in links as a number, which the repair turns into text.
-      const text = validateStringValue(typeof rawValue === "number" ? repairSavedValue(option, rawValue) : rawValue);
+      const text = validateStringValue(typeof rawValue === "string" ? rawValue : repairSavedValue(option, rawValue));
       const cleaned = text === null ? null : repairSavedValue(option, text);
-      // Strings with a grammar of their own (Ghostty's Limit, word characters, padding) follow the editor's rules.
+      // Text with a format of its own follows the editor's rules.
       return cleaned !== null && !validateConfigValue(option, cleaned).valid ? null : cleaned;
     }
 
@@ -90,7 +90,7 @@ function validateValueForOption(
       )?.map(repairSavedKeybind) ?? null;
 
     case "duration":
-      return validateValueUsingEditorRules(option, rawValue);
+      return validateValueUsingEditorRules(option, repairSavedValue(option, rawValue));
 
     default:
       // Exhaustiveness check - if a new option type is added without
