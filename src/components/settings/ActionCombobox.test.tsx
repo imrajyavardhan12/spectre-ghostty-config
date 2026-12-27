@@ -5,7 +5,7 @@ import { KEYBIND_ACTIONS } from '@/lib/utils/keybind-validation';
 
 const onChange = vi.fn<(value: string) => void>();
 
-const picker = () => screen.getByRole('combobox', { name: 'Select keybind action' });
+const picker = () => screen.getByRole('combobox', { name: /^Keybind action/ });
 const search = () => screen.getByPlaceholderText('Search actions...');
 /** The list item for an action or an option, found by the name it shows. */
 const item = (name: string) => screen.getByText(name, { selector: '[cmdk-item], [cmdk-item] *' }).closest('[cmdk-item]') as HTMLElement;
@@ -26,12 +26,14 @@ describe('ActionCombobox', () => {
     onChange.mockReset();
   });
 
-  it('shows the chosen action, or a placeholder without one', () => {
+  it('shows and names the chosen action, or a placeholder without one', () => {
     const { rerender } = render(<ActionCombobox value="" onChange={onChange} placeholder="Pick one" />);
     expect(picker()).toHaveTextContent('Pick one');
+    expect(picker()).toHaveAccessibleName('Keybind action: Pick one');
 
     rerender(<ActionCombobox value="goto_tab:3" onChange={onChange} placeholder="Pick one" />);
     expect(picker()).toHaveTextContent('goto_tab:3');
+    expect(picker()).toHaveAccessibleName('Keybind action: goto_tab:3');
   });
 
   it('offers every action once', () => {

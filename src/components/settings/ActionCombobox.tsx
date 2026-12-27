@@ -1,6 +1,7 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { Check, ChevronsUpDown, AlertTriangle, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -46,6 +47,9 @@ const CATEGORY_INFO: Record<ActionCategory, { label: string; order: number }> = 
     basic: { label: "Basic", order: 10 },
 };
 
+// The arrow keys work, and a screen reader says which option is highlighted, only while the list has focus.
+const focusOnMount = (element: HTMLElement | null) => element?.focus();
+
 // Group actions by category
 function groupActionsByCategory(actions: KeybindAction[]): Map<ActionCategory, KeybindAction[]> {
     const groups = new Map<ActionCategory, KeybindAction[]>();
@@ -71,6 +75,8 @@ export function ActionCombobox({
     const [pendingAction, setPendingAction] = useState<KeybindAction | null>(null);
     // For free-form param input
     const [paramInput, setParamInput] = useState("");
+    const searchRef = useRef<HTMLInputElement>(null);
+    const paramDescId = useId();
 
     // Filter actions based on search
     const filteredActions = useMemo(() => {
@@ -146,8 +152,12 @@ export function ActionCombobox({
     };
 
     const handleBack = () => {
-        setPendingAction(null);
-        setParamInput("");
+        // The search field has to be on the page before it can take focus from the Back button.
+        flushSync(() => {
+            setPendingAction(null);
+            setParamInput("");
+        });
+        searchRef.current?.focus();
     };
 
     return (
@@ -164,7 +174,7 @@ export function ActionCombobox({
                     variant="outline"
                     role="combobox"
                     aria-expanded={open}
-                    aria-label="Select keybind action"
+                    aria-label={`Keybind action: ${value || placeholder}`}
                     className={cn(
                         "justify-between font-mono text-sm h-9",
                         !value && "text-muted-foreground",
@@ -178,26 +188,30 @@ export function ActionCombobox({
                 </Button>
             </PopoverTrigger>
             <PopoverContent className="w-[400px] p-0" align="start">
-                <Command shouldFilter={false}>
-                    {/* Show param picker if pending action has options */}
-                    {pendingAction ? (
-                        <>
-                            <div className="flex items-center border-b px-3 py-2">
-                                <Button
-                                    variant="ghost"
-                                    size="sm"
-                                    className="h-6 px-2 mr-2"
-                                    onClick={handleBack}
-                                >
-                                    ← Back
-                                </Button>
-                                <span className="font-mono text-sm">{pendingAction.action}</span>
-                                <span className="text-muted-foreground ml-1">:</span>
-                            </div>
+                {pendingAction ? (
+                    // Back and Add stay outside Command, which takes the Enter key for the highlighted option.
+                    <>
+                        <div className="flex items-center border-b px-3 py-2">
+                            <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-6 px-2 mr-2"
+                                onClick={handleBack}
+                            >
+                                ← Back
+                            </Button>
+                            <span className="font-mono text-sm">{pendingAction.action}</span>
+                            <span className="text-muted-foreground ml-1">:</span>
+                        </div>
 
-                            {pendingAction.paramOptions ? (
-                                // Fixed options to choose from
-                                <CommandList className="max-h-[250px]">
+                        {pendingAction.paramOptions ? (
+                            // Fixed options to choose from
+                            <Command shouldFilter={false}>
+                                <CommandList
+                                    ref={focusOnMount}
+                                    label={`Options for ${pendingAction.action}`}
+                                    className="max-h-[250px] outline-none"
+                                >
                                     <CommandGroup heading={pendingAction.paramDesc || "Select option"}>
                                         {pendingAction.paramRequired === false && (
                                             <CommandItem
@@ -237,104 +251,108 @@ export function ActionCombobox({
                                         ))}
                                     </CommandGroup>
                                 </CommandList>
-                            ) : (
-                                // Free-form input
-                                <div className="p-3 space-y-2">
-                                    <p className="text-xs text-muted-foreground">{pendingAction.paramDesc}</p>
-                                    <div className="flex gap-2">
-                                        <Input
-                                            value={paramInput}
-                                            onChange={(e) => setParamInput(e.target.value)}
-                                            placeholder="Enter value..."
-                                            className="font-mono text-sm h-8"
-                                            onKeyDown={(e) => {
-                                                if (e.key === "Enter") {
-                                                    e.preventDefault();
-                                                    handleParamSubmit();
-                                                }
-                                            }}
-                                        />
-                                        <Button
-                                            size="sm"
-                                            className="h-8"
-                                            onClick={handleParamSubmit}
-                                            disabled={!paramInput}
-                                        >
-                                            Add
-                                        </Button>
-                                    </div>
-                                </div>
-                            )}
-                        </>
-                    ) : (
-                        // Normal action picker
-                        <>
-                            <CommandInput
-                                placeholder="Search actions..."
-                                value={search}
-                                onValueChange={setSearch}
-                            />
-                            <CommandList className="max-h-[300px]">
-                                <CommandEmpty>No action found.</CommandEmpty>
-
-                                {Array.from(groupedActions.entries()).map(([category, actions]) => (
-                                    <CommandGroup
-                                        key={category}
-                                        heading={CATEGORY_INFO[category].label}
+                            </Command>
+                        ) : (
+                            // Free-form input
+                            <div className="p-3 space-y-2">
+                                <p id={paramDescId} className="text-xs text-muted-foreground">{pendingAction.paramDesc}</p>
+                                <div className="flex gap-2">
+                                    <Input
+                                        autoFocus
+                                        value={paramInput}
+                                        onChange={(e) => setParamInput(e.target.value)}
+                                        placeholder="Enter value..."
+                                        aria-label={`Value for ${pendingAction.action}`}
+                                        aria-describedby={paramDescId}
+                                        className="font-mono text-sm h-8"
+                                        onKeyDown={(e) => {
+                                            if (e.key === "Enter") {
+                                                e.preventDefault();
+                                                handleParamSubmit();
+                                            }
+                                        }}
+                                    />
+                                    <Button
+                                        size="sm"
+                                        className="h-8"
+                                        onClick={handleParamSubmit}
+                                        disabled={!paramInput}
                                     >
-                                        {actions.map((action) => (
-                                            <CommandItem
-                                                key={action.action}
-                                                value={action.action}
-                                                onSelect={() => handleSelect(action)}
-                                                className="flex flex-col items-start py-2"
-                                            >
-                                                <div className="flex items-center w-full gap-2">
-                                                    <Check
-                                                        className={cn(
-                                                            "h-4 w-4 shrink-0",
-                                                            selectedAction?.action === action.action
-                                                                ? "opacity-100"
-                                                                : "opacity-0"
-                                                        )}
-                                                    />
-                                                    <span className="font-mono text-sm">{action.action}</span>
+                                        Add
+                                    </Button>
+                                </div>
+                            </div>
+                        )}
+                    </>
+                ) : (
+                    // Normal action picker
+                    <Command shouldFilter={false}>
+                        <CommandInput
+                            ref={searchRef}
+                            placeholder="Search actions..."
+                            value={search}
+                            onValueChange={setSearch}
+                        />
+                        <CommandList className="max-h-[300px]">
+                            <CommandEmpty>No action found.</CommandEmpty>
 
-                                                    {/* Badges */}
-                                                    <div className="flex items-center gap-1 ml-auto">
-                                                        {action.hasParam && (
-                                                            <Badge variant="secondary" className="text-[10px] px-1 py-0 flex items-center gap-0.5">
-                                                                {action.paramRequired === false
-                                                                    ? "optional"
-                                                                    : action.paramOptions
-                                                                        ? "options"
-                                                                        : "param"}
-                                                                <ChevronRight className="h-3 w-3" />
-                                                            </Badge>
-                                                        )}
-                                                        {action.platform && (
-                                                            <Badge variant="outline" className="text-[10px] px-1 py-0">
-                                                                {action.platform}
-                                                            </Badge>
-                                                        )}
-                                                        {action.deprecated && (
-                                                            <AlertTriangle className="h-3 w-3 text-warning" />
-                                                        )}
-                                                    </div>
+                            {Array.from(groupedActions.entries()).map(([category, actions]) => (
+                                <CommandGroup
+                                    key={category}
+                                    heading={CATEGORY_INFO[category].label}
+                                >
+                                    {actions.map((action) => (
+                                        <CommandItem
+                                            key={action.action}
+                                            value={action.action}
+                                            onSelect={() => handleSelect(action)}
+                                            className="flex flex-col items-start py-2"
+                                        >
+                                            <div className="flex items-center w-full gap-2">
+                                                <Check
+                                                    className={cn(
+                                                        "h-4 w-4 shrink-0",
+                                                        selectedAction?.action === action.action
+                                                            ? "opacity-100"
+                                                            : "opacity-0"
+                                                    )}
+                                                />
+                                                <span className="font-mono text-sm">{action.action}</span>
+
+                                                {/* Badges */}
+                                                <div className="flex items-center gap-1 ml-auto">
+                                                    {action.hasParam && (
+                                                        <Badge variant="secondary" className="text-[10px] px-1 py-0 flex items-center gap-0.5">
+                                                            {action.paramRequired === false
+                                                                ? "optional"
+                                                                : action.paramOptions
+                                                                    ? "options"
+                                                                    : "param"}
+                                                            <ChevronRight className="h-3 w-3" />
+                                                        </Badge>
+                                                    )}
+                                                    {action.platform && (
+                                                        <Badge variant="outline" className="text-[10px] px-1 py-0">
+                                                            {action.platform}
+                                                        </Badge>
+                                                    )}
+                                                    {action.deprecated && (
+                                                        <AlertTriangle className="h-3 w-3 text-warning" />
+                                                    )}
                                                 </div>
+                                            </div>
 
-                                                {/* Description */}
-                                                <p className="text-xs text-muted-foreground ml-6 mt-0.5 line-clamp-1">
-                                                    {action.description}
-                                                </p>
-                                            </CommandItem>
-                                        ))}
-                                    </CommandGroup>
-                                ))}
-                            </CommandList>
-                        </>
-                    )}
-                </Command>
+                                            {/* Description */}
+                                            <p className="text-xs text-muted-foreground ml-6 mt-0.5 line-clamp-1">
+                                                {action.description}
+                                            </p>
+                                        </CommandItem>
+                                    ))}
+                                </CommandGroup>
+                            ))}
+                        </CommandList>
+                    </Command>
+                )}
             </PopoverContent>
         </Popover>
     );
