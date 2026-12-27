@@ -4,11 +4,11 @@ import Link from "next/link";
 import { ArrowRight, FileCode2, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { PreviewPaneTab } from "@/components/editor/PreviewPane";
-import type { Theme } from "@/lib/utils/themes";
+import type { ThemeCatalogEntry } from "@/lib/utils/theme-catalog";
 
 interface ThemeAppliedBarProps {
   /** The theme just applied, or null before anything was. */
-  theme: Theme | null;
+  theme: ThemeCatalogEntry | null;
   /** `opener` is the clicked button, which gets focus back when the pane closes. */
   onOpenPane: (tab: PreviewPaneTab, opener: HTMLElement) => void;
 }
@@ -24,9 +24,9 @@ export function ThemeAppliedBar({ theme, onOpenPane }: ThemeAppliedBarProps) {
       {theme && (
         <div className="pointer-events-auto flex w-full animate-fade-up items-center gap-2 rounded-xl border border-border bg-popover py-1.5 pr-1.5 pl-3.5 text-[13px] shadow-md motion-reduce:animate-none md:w-auto">
           <span aria-hidden="true" className="flex h-2.5 w-7 shrink-0 overflow-hidden rounded-[2px]">
-            <span className="flex-1" style={{ backgroundColor: theme.colors.background }} />
-            <span className="flex-1" style={{ backgroundColor: theme.colors.palette[1] || theme.colors.foreground }} />
-            <span className="flex-1" style={{ backgroundColor: theme.colors.palette[4] || theme.colors.foreground }} />
+            <span className="flex-1" style={{ backgroundColor: theme.background }} />
+            <span className="flex-1" style={{ backgroundColor: theme.palette[1] || theme.foreground }} />
+            <span className="flex-1" style={{ backgroundColor: theme.palette[4] || theme.foreground }} />
           </span>
           <span className="min-w-0 flex-1 truncate">
             <strong className="font-semibold">{theme.name}</strong> applied

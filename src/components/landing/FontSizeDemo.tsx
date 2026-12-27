@@ -42,7 +42,7 @@ export function FontSizeDemo() {
         className="min-h-[150px] overflow-hidden rounded-[10px] bg-[#1a1b26] px-[18px] py-4 font-mono leading-[1.6] text-[#c0caf5] transition-[font-size] duration-200 motion-reduce:transition-none"
         style={{ fontSize: size }}
       >
-        <div className="text-[#8089b3]"># theme = Tokyo Night</div>
+        <div className="text-[#8089b3]"># theme = TokyoNight</div>
         <div>
           <span className="text-[#7aa2f7]">❯</span> cargo test
         </div>

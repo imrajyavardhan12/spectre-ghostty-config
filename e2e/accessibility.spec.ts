@@ -3,46 +3,6 @@ import { expect, test, type Page } from "@playwright/test";
 import { encodeConfig } from "../src/lib/utils/url-share";
 
 const WCAG_AA_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"];
-const THEME_LIST_URL =
-  "https://api.github.com/repos/mbadolato/iTerm2-Color-Schemes/contents/ghostty";
-const DRACULA_THEME_URL =
-  "https://raw.githubusercontent.com/mbadolato/iTerm2-Color-Schemes/master/ghostty/Dracula";
-const DRACULA_THEME_CONTENT = [
-  "background = #282a36",
-  "foreground = #f8f8f2",
-  "cursor-color = #f8f8f2",
-  "palette = 0=#21222c",
-  "palette = 1=#ff5555",
-  "palette = 2=#50fa7b",
-  "palette = 3=#f1fa8c",
-  "palette = 4=#bd93f9",
-  "palette = 5=#ff79c6",
-  "palette = 6=#8be9fd",
-  "palette = 7=#f8f8f2",
-].join("\n");
-
-async function mockThemeService(page: Page) {
-  await page.route(THEME_LIST_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([
-        {
-          type: "file",
-          name: "Dracula",
-          download_url: DRACULA_THEME_URL,
-        },
-      ]),
-    })
-  );
-  await page.route(DRACULA_THEME_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "text/plain",
-      body: DRACULA_THEME_CONTENT,
-    })
-  );
-}
 
 async function findAccessibilityViolations(page: Page) {
   // Let entrance animations settle so axe measures final colors and opacity.
@@ -50,6 +10,8 @@ async function findAccessibilityViolations(page: Page) {
 
   const results = await new AxeBuilder({ page })
     .withTags(WCAG_AA_TAGS)
+    // A theme card's sample shows the theme's own colors, whatever their contrast, and is hidden from assistive tech.
+    .exclude("[data-theme-sample]")
     .analyze();
 
   return results.violations.map(({ id, impact, nodes }) => ({
@@ -126,7 +88,7 @@ test("the landing mock's theme dots are keyboard reachable and change the sample
   await page.keyboard.press("Enter");
 
   await expect(dawn).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByRole("button", { name: "Tokyo Night" })).toHaveAttribute(
+  await expect(page.getByRole("button", { name: "TokyoNight" })).toHaveAttribute(
     "aria-pressed",
     "false"
   );
@@ -246,8 +208,6 @@ test("the tablet header moves actions into an accessible overflow menu", async (
 test("the theme browser has no automatically detectable WCAG A or AA violations", async ({
   page,
 }) => {
-  await mockThemeService(page);
-
   await page.goto("/themes");
   await expect(page.getByRole("heading", { name: "Dracula" })).toBeVisible();
 
@@ -257,7 +217,6 @@ test("the theme browser has no automatically detectable WCAG A or AA violations"
 test("an applied theme shows the next steps, and its preview returns focus to the opener", async ({
   page,
 }) => {
-  await mockThemeService(page);
   await page.goto("/themes");
   await page.getByRole("button", { name: "Apply Dracula theme" }).click();
 
@@ -288,7 +247,6 @@ test("an applied theme shows the next steps, and its preview returns focus to th
 
 test("the applied theme bar on a phone keeps only the editor link", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await mockThemeService(page);
   await page.goto("/themes");
   await page.getByRole("button", { name: "Apply Dracula theme" }).click();
 
@@ -463,22 +421,25 @@ test("keybind row errors meet WCAG contrast", async ({ page }) => {
   expect(await findAccessibilityViolations(page)).toEqual([]);
 });
 
-test("theme download errors meet WCAG contrast", async ({ page }) => {
-  const draculaUrl =
-    "https://raw.githubusercontent.com/mbadolato/iTerm2-Color-Schemes/master/ghostty/Dracula";
-  await page.route(THEME_LIST_URL, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify([{ type: "file", name: "Dracula", download_url: draculaUrl }]),
-    })
-  );
-  await page.route(draculaUrl, (route) =>
-    route.fulfill({ status: 500, contentType: "text/plain", body: "error" })
-  );
+test("the preview's note about the theme is readable whatever the theme's colors", async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = { config: { theme: "rose pine dawn" }, appliedTheme: null };
+    localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
+  });
+  await page.goto("/editor");
+  await expect(page.getByText(/built-in "Rose Pine Dawn"/)).toBeVisible({ timeout: 15_000 });
+
+  // Axe can't decide about text over the terminal's canvas, so no violation isn't enough: the note has to pass.
+  // Below the terminal it also hides none of its lines.
+  const { passes } = await new AxeBuilder({ page }).withRules(["color-contrast"]).analyze();
+  expect(passes.flatMap(({ nodes }) => nodes.map(({ html }) => html)).join()).toContain("Rose Pine Dawn");
+});
+
+test("the themes page that failed to load meets WCAG A and AA", async ({ page }) => {
+  await page.route("**/ghostty-themes.json", (route) => route.fulfill({ status: 500, body: "error" }));
 
   await page.goto("/themes");
-  await expect(page.getByText("1 theme failed to load.")).toBeVisible();
+  await expect(page.getByText("Failed to load themes")).toBeVisible();
 
   expect(await findAccessibilityViolations(page)).toEqual([]);
 });
@@ -543,7 +504,6 @@ test("the mobile theme browser supports keyboard navigation without horizontal o
   page,
 }) => {
   await page.setViewportSize({ width: 320, height: 844 });
-  await mockThemeService(page);
   await page.goto("/themes");
   await expect(page.getByRole("heading", { name: "Dracula" })).toBeVisible();
 

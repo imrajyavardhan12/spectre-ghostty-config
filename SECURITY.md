@@ -31,7 +31,6 @@ Security-sensitive areas include:
 - decoding and validating shared configuration URLs
 - importing untrusted Ghostty configuration text
 - rendering configuration-derived values in the browser
-- fetching and parsing themes from external sources
 - browser storage and clipboard interactions
 - Content Security Policy and other deployment headers
 - third-party JavaScript and WASM dependencies

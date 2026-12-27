@@ -1,23 +1,24 @@
 "use client";
 
-import { useId } from "react";
+import { memo, useId } from "react";
 import { Check, Moon, Sun } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Theme, categorizeTheme } from "@/lib/utils/themes";
+import type { ThemeCatalogEntry } from "@/lib/utils/theme-catalog";
 import { cn } from "@/lib/utils";
 
 interface ThemeCardProps {
-  theme: Theme;
+  theme: ThemeCatalogEntry;
   isActive?: boolean;
-  onApply: (theme: Theme) => void;
+  onApply: (theme: ThemeCatalogEntry) => void;
 }
 
-export function ThemeCard({ theme, isActive, onApply }: ThemeCardProps) {
+// Memoized: applying a theme or typing a search re-renders the grid, which can hold every theme.
+export const ThemeCard = memo(function ThemeCard({ theme, isActive, onApply }: ThemeCardProps) {
   const titleId = useId();
 
-  const isDark = categorizeTheme(theme) === "dark";
+  const isDark = theme.appearance === "dark";
   const KindIcon = isDark ? Moon : Sun;
-  const { background, foreground, palette } = theme.colors;
+  const { background, foreground, palette } = theme;
 
   // Get 8 main colors from palette for preview
   const previewColors = palette.slice(0, 8).filter(Boolean);
@@ -25,11 +26,13 @@ export function ThemeCard({ theme, isActive, onApply }: ThemeCardProps) {
   return (
     <article
       aria-labelledby={titleId}
-      className="flex flex-col overflow-hidden rounded-[11px] border border-border bg-card transition-[transform,box-shadow,border-color] duration-200 hover:border-border-strong hover:shadow-md motion-safe:hover:-translate-y-0.5"
+      // Cards off screen aren't laid out or painted, so showing every theme stays quick. 173px is a card's height.
+      className="flex flex-col [content-visibility:auto] [contain-intrinsic-block-size:auto_173px] overflow-hidden rounded-[11px] border border-border bg-card transition-[transform,box-shadow,border-color] duration-200 hover:border-border-strong hover:shadow-md motion-safe:hover:-translate-y-0.5"
     >
       {/* Terminal sample. The colors belong to the theme, so they are not held to the page's contrast. */}
       <div
         aria-hidden="true"
+        data-theme-sample
         className="px-3.5 pt-3.5 pb-3 font-mono text-xs leading-[1.65]"
         style={{ backgroundColor: background, color: foreground }}
       >
@@ -48,7 +51,7 @@ export function ThemeCard({ theme, isActive, onApply }: ThemeCardProps) {
           <span style={{ color: palette[2] || "#4ec9b0" }}>~</span>{" "}
           <span
             className="inline-block h-[1.1em] w-[0.6em] align-[-0.2em]"
-            style={{ backgroundColor: theme.colors.cursorColor || foreground }}
+            style={{ backgroundColor: theme.cursorColor || foreground }}
           />
         </div>
       </div>
@@ -98,7 +101,7 @@ export function ThemeCard({ theme, isActive, onApply }: ThemeCardProps) {
       </div>
     </article>
   );
-}
+});
 
 // Skeleton loader for theme card
 export function ThemeCardSkeleton() {

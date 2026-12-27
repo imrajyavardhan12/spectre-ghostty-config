@@ -18,10 +18,10 @@ import { GHOSTTY_PUBLIC_OPTION_COUNT } from "@/lib/compatibility";
 import { SPECTRE_VERSION } from "@/lib/version";
 import { Tilt, useReducedMotion } from "./motion";
 
-// Hand-made sample themes for the mock; they are not read from the theme data.
+// Hand-made sample themes for the mock; they are not read from the theme data, but the names are Ghostty's.
 // Palette order is ANSI 0-15: index 1 is red, 2 green, 3 yellow, 4 blue, 5 magenta.
 const MOCK_THEMES = [
-  { name: "Tokyo Night", bg: "#1a1b26", fg: "#c0caf5", pal: ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"] },
+  { name: "TokyoNight", bg: "#1a1b26", fg: "#c0caf5", pal: ["#15161e", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#a9b1d6", "#414868", "#f7768e", "#9ece6a", "#e0af68", "#7aa2f7", "#bb9af7", "#7dcfff", "#c0caf5"] },
   { name: "Rose Pine", bg: "#191724", fg: "#e0def4", pal: ["#26233a", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4", "#6e6a86", "#eb6f92", "#31748f", "#f6c177", "#9ccfd8", "#c4a7e7", "#ebbcba", "#e0def4"] },
   { name: "Catppuccin Mocha", bg: "#1e1e2e", fg: "#cdd6f4", pal: ["#45475a", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#bac2de", "#585b70", "#f38ba8", "#a6e3a1", "#f9e2af", "#89b4fa", "#f5c2e7", "#94e2d5", "#a6adc8"] },
   { name: "Gruvbox Dark", bg: "#282828", fg: "#ebdbb2", pal: ["#282828", "#cc241d", "#98971a", "#d79921", "#458588", "#b16286", "#689d6a", "#a89984", "#928374", "#fb4934", "#b8bb26", "#fabd2f", "#83a598", "#d3869b", "#8ec07c", "#ebdbb2"] },

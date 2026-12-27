@@ -131,7 +131,7 @@ export function getThemeIntroducedIn(name: string): string | undefined {
 export function isThemeValueSupportedIn(value: unknown, targetVersion: string): boolean {
   return [true, false].every((prefersDark) => {
     const name = resolvePreviewThemeName(value, prefersDark);
-    const since = name === null ? undefined : getThemeIntroducedIn(name);
+    const since = name ? getThemeIntroducedIn(name) : undefined;
     return since === undefined || compareGhosttyVersions(targetVersion, since) >= 0;
   });
 }

@@ -130,6 +130,7 @@ describe("built-in themes by release", () => {
     expect(isThemeValueSupportedIn(added, "1.3.1")).toBe(false);
     expect(isThemeValueSupportedIn(added, "1.4.0")).toBe(true);
     expect(isThemeValueSupportedIn(`light:Dracula,dark:${added}`, "1.3.1")).toBe(false);
+    expect(isThemeValueSupportedIn(`light:"Dracula",dark:"${added}"`, "1.3.1")).toBe(false);
     expect(isThemeValueSupportedIn("light:Dracula,dark:Nord", "1.3.1")).toBe(true);
     expect(isThemeValueSupportedIn("/home/me/themes/mine", "1.3.1")).toBe(true);
     expect(isThemeValueSupportedIn(undefined, "1.3.1")).toBe(true);

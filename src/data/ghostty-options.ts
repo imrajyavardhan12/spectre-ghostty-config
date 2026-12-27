@@ -191,7 +191,7 @@ const colorOptions: ConfigOption[] = [
     type: "string",
     default: "",
     category: "colors",
-    placeholder: "Tokyo Night",
+    placeholder: "TokyoNight",
   },
   {
     id: "background",

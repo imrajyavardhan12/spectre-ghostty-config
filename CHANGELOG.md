@@ -15,8 +15,15 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - The keybind action picker lists the search actions, `scroll_to_row`, `toggle_readonly`, `prompt_tab_title`, `set_tab_title` and `set_surface_title`. Imports no longer call them unverified.
 
+### Changed
+
+- The themes page and the preview load Ghostty's built-in themes from one file that Spectre serves itself, instead of fetching the list and each theme from GitHub. All 819 themes are there at once, so there is no "Load all themes" step, GitHub's rate limit can't break the page, and a search or filter covers every theme straight away. The page lists the themes of the Ghostty release Spectre targets, not ones added to the collection since.
+- The Content-Security-Policy no longer allows connections to `api.github.com` and `raw.githubusercontent.com`, because nothing uses them now.
+
 ### Fixed
 
+- Featured on the themes page shows all twelve themes. Five of them had names that aren't in the collection, so they never appeared. The landing page and the `theme` field also suggested `Tokyo Night`, which Ghostty calls `TokyoNight`.
+- The preview shows a light and dark pair with quoted names (`light:"Dracula",dark:"Nord"`), and the export warning checks the themes in one. The preview also shows a theme whose name differs only by case (`dracula`) and gives Ghostty's own spelling, and says when a theme isn't one of Ghostty's built-in ones, instead of that it couldn't be loaded.
 - `window-padding-x` and `window-padding-y` are checked for one whole number or two separated by a comma on import, in share links and in the editor, which shows an inline error. Their descriptions now say points instead of "pixels or percentage", which Ghostty doesn't accept. A saved value Ghostty can't read, such as `10%`, is cleared when it loads and skipped in a share link; Ghostty was already using its own default for it. Padding from an older preset, which Spectre stored as a number, still loads, and a share link that holds one no longer skips it.
 - Keybinds are checked the way Ghostty reads them. Imports no longer drop valid ones, such as `close_tab:other`, `new_split` without a direction, `copy_to_clipboard:plain`, `write_screen_file:copy,html`, `catch_all`, and keys like `copy`, `browser_back`, `kp_1` and `numpad_page_up`. Ones Ghostty rejects now show an error instead of passing: key names it doesn't have (`esc`, `return`, `pageup`), spaces around `+` and `=`, and parameters it can't read, such as `goto_tab:-1` or `resize_split:up`.
 - The action picker no longer offers `copy_to_clipboard:text`, `cursor_key`, or `set_window_title` without a title, which Ghostty rejects. A saved or shared `copy_to_clipboard:text` becomes `copy_to_clipboard:plain`.

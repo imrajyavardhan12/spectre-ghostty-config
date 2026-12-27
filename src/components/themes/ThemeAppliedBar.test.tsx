@@ -1,12 +1,14 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { ThemeAppliedBar } from './ThemeAppliedBar';
-import type { Theme } from '@/lib/utils/themes';
+import type { ThemeCatalogEntry } from '@/lib/utils/theme-catalog';
 
-const theme: Theme = {
+const theme: ThemeCatalogEntry = {
   name: 'Dracula',
-  raw: '',
-  colors: { background: '#282a36', foreground: '#f8f8f2', palette: Array(16).fill('#ff5555') },
+  appearance: 'dark',
+  background: '#282a36',
+  foreground: '#f8f8f2',
+  palette: Array(16).fill('#ff5555'),
 };
 
 describe('ThemeAppliedBar', () => {

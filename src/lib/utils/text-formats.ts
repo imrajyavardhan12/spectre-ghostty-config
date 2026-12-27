@@ -5,6 +5,7 @@
 import { parseFields } from "@/lib/security/typed-text";
 import { isGhosttyColorText, trimGhosttyColorText as trimSpaces } from "@/lib/utils/ghostty-color";
 import { checkPaletteAction } from "@/lib/utils/palette-action";
+import { readThemeValue } from "@/lib/utils/theme-value";
 import { isValidWordChars, isValidZigString } from "@/lib/utils/word-chars";
 import { parseZigDecimalInteger, parseZigInteger, readZigFloat } from "@/lib/utils/zig-numbers";
 
@@ -126,12 +127,6 @@ function isKeyRemap(text: string): boolean {
   return equals !== -1 && MODIFIER.test(text.slice(0, equals)) && MODIFIER.test(text.slice(equals + 1));
 }
 
-function isTheme(text: string): boolean {
-  if (!/[,=:]/.test(text)) return true;
-  const names = parseNamedFields(text, ["light", "dark"])?.map(({ name }) => name) ?? [];
-  return names.includes("light") && names.includes("dark");
-}
-
 function checkCommandPaletteEntry(text: string): string | null | TextProblems {
   if (text === "clear") return null;
   const fields = parseNamedFields(text, ["title", "description", "action"]) ?? [];
@@ -200,7 +195,7 @@ const FORMATS: [options: string[], check: Check][] = [
       return areCodepointRanges(ranges) && isClipboardReplacement(replacement);
     }, `${CODEPOINTS_MESSAGE}, then = and the replacement: text, or a codepoint such as U+002D.`),
   ],
-  [["theme"], format(isTheme, "For a light and a dark theme, use light:First Theme,dark:Second Theme.")],
+  [["theme"], format((text) => readThemeValue(text) !== null, "For a light and a dark theme, use light:First Theme,dark:Second Theme.")],
   [
     ["background-blur"],
     format(

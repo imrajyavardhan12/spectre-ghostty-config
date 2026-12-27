@@ -7,10 +7,10 @@ import { restoreFocus } from "@/lib/utils/restore-focus";
 import { ThemeAppliedBar } from "@/components/themes/ThemeAppliedBar";
 import { PreviewSheet } from "@/components/editor/PreviewSheet";
 import type { PreviewPaneTab } from "@/components/editor/PreviewPane";
-import type { Theme } from "@/lib/utils/themes";
+import type { ThemeCatalogEntry } from "@/lib/utils/theme-catalog";
 
 export default function ThemesPage() {
-  const [appliedTheme, setAppliedTheme] = useState<Theme | null>(null);
+  const [appliedTheme, setAppliedTheme] = useState<ThemeCatalogEntry | null>(null);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [paneTab, setPaneTab] = useState<PreviewPaneTab>("preview");
   const openerRef = useRef<HTMLElement | null>(null);
@@ -32,8 +32,8 @@ export default function ThemesPage() {
       >
         <h1 className="text-[26px] leading-[1.15] font-semibold tracking-[-0.025em] sm:text-[32px]">Themes</h1>
         <p className="mt-2 max-w-[560px] text-[15px] leading-[1.55] text-pretty text-muted-foreground">
-          Hundreds of color schemes from the iTerm2 Color Schemes collection. Apply one, then keep
-          customizing in the editor.
+          Every theme built into Ghostty, from the iTerm2 Color Schemes collection. Apply one, then
+          keep customizing in the editor.
         </p>
 
         <ThemeBrowser onApplied={setAppliedTheme} />

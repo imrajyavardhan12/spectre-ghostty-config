@@ -16,7 +16,7 @@ Spectre's goal is to be the most trustworthy and approachable way to create a Gh
 - Establish contributor, security, support, and issue workflows.
 - Expand end-to-end coverage beyond the critical import → edit → preview → export/share path.
 - Continue auditing editor and theme-browser accessibility beyond automated checks.
-- Improve recovery when WASM preview initialization or remote theme fetching fails.
+- Improve recovery when WASM preview initialization fails.
 - Keep the published [Spectre ↔ Ghostty compatibility policy](COMPATIBILITY.md) current with stable Ghostty releases.
 
 ## Next — best-in-class editing experience

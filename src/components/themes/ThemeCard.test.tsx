@@ -1,16 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { ThemeCard } from './ThemeCard';
-import type { Theme } from '@/lib/utils/themes';
+import type { ThemeCatalogEntry } from '@/lib/utils/theme-catalog';
 
-const theme: Theme = {
+const theme: ThemeCatalogEntry = {
   name: 'Dracula',
-  raw: '',
-  colors: {
-    background: '#282a36',
-    foreground: '#f8f8f2',
-    palette: Array(16).fill(''),
-  },
+  appearance: 'dark',
+  background: '#282a36',
+  foreground: '#f8f8f2',
+  palette: Array(16).fill(''),
 };
 
 describe('ThemeCard', () => {

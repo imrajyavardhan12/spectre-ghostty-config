@@ -712,7 +712,7 @@
     "light:\"a,b\",dark:c",
     "light:a\\u{D800},dark:b",
     "light:\"a\"\"b\",dark:c",
-    "Tokyo Night"
+    "TokyoNight"
    ],
    "rejected": [
     "light:Dracula",
