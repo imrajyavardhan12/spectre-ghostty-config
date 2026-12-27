@@ -27,8 +27,8 @@ export default defineConfig({
       },
     },
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    // Helpful defaults
-    testTimeout: 10000,
+    // With coverage on, CI takes 7.5 s for the slowest test (it opens the list of 819 themes twice).
+    testTimeout: 30000,
     hookTimeout: 10000,
   },
   resolve: {
