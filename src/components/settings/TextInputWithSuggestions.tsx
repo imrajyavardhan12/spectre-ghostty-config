@@ -4,9 +4,12 @@ import { Fragment } from "react";
 import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { SettingWrapper } from "./SettingWrapper";
-import { useConfigStore, useIsModified } from "@/lib/store/config-store";
+import { useIsModified } from "@/lib/store/config-store";
 import { StringOption } from "@/lib/schema/types";
 import { cn } from "@/lib/utils";
+import { hasValidationErrors } from "@/lib/utils/config-validation";
+import { useTextDraft } from "./use-text-draft";
+import { ValidationMessages } from "./ValidationMessages";
 import {
   Tooltip,
   TooltipContent,
@@ -24,8 +27,8 @@ interface TextInputWithSuggestionsProps {
  * on the chosen chip puts back to the default.
  */
 export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsProps) {
-  const { getValue, setValue, resetValue } = useConfigStore();
-  const value = (getValue(option.id) as string) || "";
+  const { shown: value, validation, change, reset } = useTextDraft(option);
+  const hasErrors = hasValidationErrors(validation);
   const modified = useIsModified(option.id);
   const multiple = option.multiValue === true;
 
@@ -37,13 +40,13 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
 
   function toggle(chip: string) {
     if (!multiple) {
-      if (isOn(chip)) resetValue(option.id);
-      else setValue(option.id, chip);
+      if (isOn(chip)) reset();
+      else change(chip);
       return;
     }
     const next = isOn(chip) ? currentValues.filter((v) => v !== chip) : [...currentValues, chip];
-    if (next.length === 0) resetValue(option.id);
-    else setValue(option.id, next.join(","));
+    if (next.length === 0) reset();
+    else change(next.join(","));
   }
 
   return (
@@ -52,7 +55,7 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
       name={option.name}
       description={option.description}
       isModified={modified}
-      onReset={() => resetValue(option.id)}
+      onReset={reset}
       note={option.note}
       deprecated={option.deprecated}
       sinceVersion={option.sinceVersion}
@@ -63,10 +66,11 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
           id={option.id}
           type="text"
           value={value}
-          onChange={(e) => setValue(option.id, e.target.value)}
+          onChange={(e) => change(e.target.value)}
           placeholder={option.placeholder || option.default || "Not set"}
           spellCheck={false}
-          className="font-mono"
+          aria-invalid={hasErrors}
+          className={cn("font-mono", hasErrors && "border-destructive focus-visible:ring-destructive/40")}
         />
 
         {option.validValues && option.validValues.length > 0 && (
@@ -112,6 +116,7 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
             </TooltipProvider>
           </div>
         )}
+        <ValidationMessages result={validation} />
       </div>
     </SettingWrapper>
   );

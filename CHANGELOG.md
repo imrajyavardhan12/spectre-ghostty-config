@@ -22,6 +22,15 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - The action picker no longer offers `copy_to_clipboard:text`, `cursor_key`, or `set_window_title` without a title, which Ghostty rejects. A saved or shared `copy_to_clipboard:text` becomes `copy_to_clipboard:plain`.
 - A share link keeps a keybind on the `=` key (`==new_tab`), and the editor shows its key and action correctly.
 - The keybind editor shows what is wrong as text under the keybind, not only in a tooltip, and suggests the right key name for ones such as `esc`. A keybind with a key, spacing or parameter Ghostty rejects no longer counts as overriding another one.
+- Text settings are checked the way Ghostty reads them, on import, in share links and in the editor, which says what to use instead: the `adjust-*` settings, `font-variation`, `quick-terminal-size`, `background-blur`, `bold-color`, `theme` pairs, `key-remap`, `env`, `input`, codepoint maps, command palette entries, and lists of flags such as `shell-integration-features`. Spectre used to accept any text there, and Ghostty rejected the line. A saved value Ghostty can't read is cleared when it loads and skipped in a share link. In a setting that takes several lines, a bad line stays, and the editor marks it.
+- A command palette entry can't leave out the parameter of an action such as `copy_to_clipboard` or `close_tab`, as a keybind can, and Spectre now says so.
+- A duration can't have a space between its number and unit (`5 s`). Saved and shared ones lose the space.
+- A number too large for Ghostty, which reads it as infinity, and a `mouse-scroll-multiplier` with separate values are reported as valid but not supported by Spectre, instead of invalid, in every form Ghostty reads.
+- `link` no longer suggests a value, because Ghostty can't read the option yet.
+
+### Security
+
+- The security notice now flags a command palette entry that types a command when there is a space around the action's name (`action:text :`). Ghostty accepts the space, and the notice used to miss it. An entry that uses `cursor_key` is flagged too, and Spectre rejects it, because it can crash Ghostty.
 
 ## [0.7.3] - 2026-12-25
 

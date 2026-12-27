@@ -1,7 +1,6 @@
 import type { ConfigOption, NumberOption } from "@/lib/schema/types";
 import { isGhosttyColorText, trimGhosttyColorText } from "@/lib/utils/ghostty-color";
-import { isValidWordChars } from "@/lib/utils/word-chars";
-import { parseZigDecimalInteger } from "@/lib/utils/zig-numbers";
+import { checkText, hasTextFormat } from "@/lib/utils/text-formats";
 
 export interface ConfigValidationResult {
   valid: boolean;
@@ -95,90 +94,41 @@ function validateColorValue(
     : colorValidation;
 }
 
-function readUnsignedInteger(input: string, startIndex: number) {
-  let index = startIndex;
-  while (index < input.length && /[0-9]/.test(input[index])) {
-    index += 1;
-  }
-
-  if (index === startIndex) {
-    return null;
-  }
-
-  return {
-    value: Number(input.slice(startIndex, index)),
-    nextIndex: index,
-  };
-}
-
-function readDurationUnit(input: string, startIndex: number) {
-  const remaining = input.slice(startIndex);
-  const unit = DURATION_UNITS.find((candidate) => remaining.startsWith(candidate));
-
-  if (!unit) {
-    const unknownUnit = remaining.match(/^\S+/)?.[0] ?? remaining;
-    return { unit: null, unknownUnit };
-  }
-
-  return {
-    unit,
-    nextIndex: startIndex + unit.length,
-  };
-}
+const U64_MAX = (BigInt(1) << BigInt(64)) - BigInt(1);
 
 function validateDurationValue(value: unknown): ConfigValidationResult {
   if (typeof value !== "string") {
     return invalid(["Enter a duration value."]);
   }
 
-  const input = value.trim();
-  if (input === "") {
-    return valid("");
-  }
-
-  let index = 0;
-  let sawPart = false;
-
-  while (index < input.length) {
-    while (index < input.length && /\s/.test(input[index])) {
-      index += 1;
-    }
-
-    if (index >= input.length) break;
-
-    const number = readUnsignedInteger(input, index);
-    if (!number) {
+  // Ghostty skips ASCII whitespace before each number and at the end, but not between a number and its unit.
+  const input = value.replace(/^[\t-\r ]+/, "").trimEnd();
+  let rest = input;
+  while (rest !== "") {
+    const digits = rest.match(/^[0-9]+/)?.[0];
+    rest = rest.slice(digits?.length ?? 0);
+    if (!digits || rest.startsWith(".")) {
       return invalid(["Duration values must use whole numbers followed by units."]);
     }
-
-    index = number.nextIndex;
-
-    if (input[index] === ".") {
-      return invalid(["Duration values must use whole numbers followed by units."]);
+    const significant = digits.replace(/^0+/, "");
+    if (significant.length > 20 || BigInt(significant) > U64_MAX) {
+      return invalid([`Use a number up to ${U64_MAX}.`]);
     }
-
-    while (index < input.length && /\s/.test(input[index])) {
-      index += 1;
-    }
-
-    if (index >= input.length) {
-      if (number.value === 0 && !sawPart) {
-        return valid(input);
-      }
-
+    if (rest === "") {
+      if (significant === "") break;
       return invalid(["A duration without a unit is only valid when it is exactly 0."]);
     }
-
-    const unit = readDurationUnit(input, index);
-    if (!unit.unit) {
-      return invalid([`Unknown duration unit "${unit.unknownUnit}". ${DURATION_UNIT_MESSAGE}`]);
+    if (/^\s/.test(rest)) {
+      return invalid([`Put the unit right after the number, such as ${digits}s.`]);
     }
-
-    index = unit.nextIndex;
-    sawPart = true;
+    const unit = DURATION_UNITS.find((candidate) => rest.startsWith(candidate));
+    if (!unit) {
+      return invalid([`Unknown duration unit "${rest.match(/^\S+/)?.[0]}". ${DURATION_UNIT_MESSAGE}`]);
+    }
+    rest = rest.slice(unit.length).replace(/^[\t-\r ]+/, "");
   }
 
-  return sawPart ? valid(input) : invalid(["Enter a duration value."]);
+  return valid(input);
 }
 
 /** The whole numbers an integer option's Zig type holds, as far as JavaScript counts exactly; null for floats. */
@@ -219,72 +169,18 @@ function validateNumberValue(option: NumberOption, value: unknown): ConfigValida
   return valid(numericValue, warnings);
 }
 
-// What Zig's `parseInt` with base 0 accepts: an optional sign (a minus only on zero when unsigned), a
-// decimal, 0x, 0o or 0b number with underscores between digits, and no surrounding whitespace.
-const INTEGER_PATTERN =
-  /^[+-]?(?:0[xX][0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|0[oO][0-7]+(?:_+[0-7]+)*|0[bB][01]+(?:_+[01]+)*|[0-9]+(?:_+[0-9]+)*)$/;
-
-/** The integer Zig reads from this text, or null when it isn't one. The caller checks the range. */
-export function parseZigInteger(text: string): bigint | null {
-  if (!INTEGER_PATTERN.test(text)) return null;
-  // BigInt reads a prefixed number and a decimal with leading zeros the way Zig does.
-  const digits = BigInt(text.replace(/^[+-]/, "").replaceAll("_", ""));
-  return text.startsWith("-") ? -digits : digits;
+function validateText(option: ConfigOption, value: unknown): ConfigValidationResult {
+  if (!hasTextFormat(option.id)) return valid(value);
+  if (typeof value !== "string") return invalid(["Enter text."]);
+  const { errors, warnings } = checkText(option.id, value);
+  return errors.length > 0 ? invalid(errors, warnings) : valid(value, warnings);
 }
 
-// Options typed as Ghostty's `Limit`: a usize, or the exact word `unlimited`.
-const LIMIT_STRING_OPTIONS = new Set(["scrollback-limit-lines"]);
-const USIZE_MAX = (BigInt(1) << BigInt(64)) - BigInt(1);
-
-/** Whether Ghostty's Limit parser takes this text; an empty value just means unset. */
-export function isValidLimitText(text: string): boolean {
-  if (text === "" || text === "unlimited") return true;
-  const value = parseZigInteger(text);
-  return value !== null && value >= BigInt(0) && value <= USIZE_MAX;
-}
-
-function validateLimitValue(value: unknown): ConfigValidationResult {
-  if (typeof value !== "string") return invalid(["Enter a whole number or unlimited."]);
-  return isValidLimitText(value) ? valid(value) : invalid(["Use a whole number or unlimited."]);
-}
-
-function validateWordCharsValue(value: unknown): ConfigValidationResult {
-  return typeof value === "string" && isValidWordChars(value)
-    ? valid(value)
-    : invalid(["A backslash must start an escape: \\\\ \\t \\n \\r \\' \\\" \\xNN or \\u{NNNN}."]);
-}
-
-// Options typed as Ghostty's `WindowPadding`: one number for both sides, or two split at the first
-// comma, with spaces and tabs around each. Each is read with Zig's `parseInt(u32, input, 10)`, so
-// decimals are invalid, while a sign (a minus only on zero) and underscores between digits are fine.
-export const PADDING_OPTIONS = new Set(["window-padding-x", "window-padding-y"]);
-const U32_MAX = BigInt(2 ** 32 - 1);
-
-function isValidPaddingNumber(text: string): boolean {
-  // Ghostty trims the same characters around a color.
-  const value = parseZigDecimalInteger(trimGhosttyColorText(text));
-  return value !== null && value >= BigInt(0) && value <= U32_MAX;
-}
-
-/** Whether Ghostty can read this text as a padding option's value; an empty value just means unset. */
-export function isValidPaddingText(text: string): boolean {
-  const parts = text.split(",");
-  return text === "" || (parts.length <= 2 && parts.every(isValidPaddingNumber));
-}
-
-function validatePaddingValue(option: ConfigOption, value: unknown): ConfigValidationResult {
-  const sides = option.id === "window-padding-x" ? "left,right" : "top,bottom";
-  const message = `Use one whole number of points, or two separated by a comma (${sides}).`;
-  return typeof value === "string" && isValidPaddingText(value) ? valid(value) : invalid([message]);
-}
-
+/** For an option that can be repeated, this checks one of its values. */
 export function validateConfigValue(option: ConfigOption, value: unknown): ConfigValidationResult {
   switch (option.type) {
     case "string":
-      if (option.id === "selection-word-chars") return validateWordCharsValue(value);
-      if (LIMIT_STRING_OPTIONS.has(option.id)) return validateLimitValue(value);
-      if (PADDING_OPTIONS.has(option.id)) return validatePaddingValue(option, value);
-      return valid(value);
+      return validateText(option, value);
     case "color":
       return validateColorValue(option, value);
     case "duration":

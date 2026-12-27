@@ -93,7 +93,7 @@ describe("limit values", () => {
   ])("rejects scrollback-limit-lines = %s instead of exporting it", (value) => {
     const analysis = analyzeGhosttyConfig(`scrollback-limit-lines = ${value}`);
     expect(analysis.candidateConfig).toEqual({});
-    expect(analysis.diagnostics[0]).toMatchObject({ code: "invalid-limit", severity: "error" });
+    expect(analysis.diagnostics[0]).toMatchObject({ code: "invalid-format", severity: "error" });
   });
 
   it("rejects whitespace inside quotes, as Ghostty does, since it would be written back as a quoted value", () => {

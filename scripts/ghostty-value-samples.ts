@@ -22,13 +22,14 @@ const FLOATS = [
 const DURATIONS = [
   "0", "00", "5", "5s", "5 s", "750ms", "1h30m", "1h 30m", "1h30", "1h 0", "0 5s", "1y2w3d4h5m6s7ms8us9ns", "8µs", "5S", "1.5s", "-5s", "+5s", "1_000ms",
   "s", "5x", "5sec", "5min", "5s,", "99999999999999999999s", "18446744073709551615y", "abc",
+  "1 h 30 m", "0 5s", "0s 0", "5s 1h 0", "\"5s \"", "\" 5s\"", "5μs", "5 ", "18446744073709551616ns", "00000000000000000000005s",
 ];
 
 const COLORS = [
   "#fff", "#ffffff", "ffffff", "fff", "#FFFFFF", "#ffff", "#fffff", "#fffffff", "#ffffffff", "#fffffffff", "#ffffffffffff", "#ggg", "#", "white",
   "White", "ForestGreen", "forest green", "medium spring green", "grey50", "nocolor", "rgb:ff/ff/ff", "rgb:f/f/f", "rgb:fff/fff/fff",
   "rgb:ffff/ffff/ffff", "rgb:ff/ff", "rgb:ff/ff/ff/ff", "rgb:fffff/f/f", "RGB:ff/ff/ff", "rgbi:0/0.5/1", "rgbi:1.0/1.0/1.0", "rgbi:1.5/0/0",
-  "rgbi:-1/0/0", "rgb(1,2,3)", "0xffffff", "transparent", "cell-foreground", "cell-background", "bright", "red,blue", "true", "none",
+  "rgbi:-1/0/0", "rgb(1,2,3)", "0xffffff", "transparent", "cell-foreground", "cell-background", "bright", "\" bright\"", "\" red \"", "red,blue", "true", "none",
 ];
 
 const TEXT = [
@@ -43,6 +44,8 @@ const CODEPOINT_RANGES = [
   "U+E000=Name", "U+E000-U+E0A0=Name", "U+E000-U+E0A0,U+F000=Name", "U+E000, U+F000=Name", "U+E000 = Name With Spaces", "U+E000=", "=Name", "U+E000",
   "E000=Name", "u+e000=Name", "U+e000=Name", "U+E0A0-U+E000=Name", "U+E000-=Name", "U+E000-E0A0=Name", "U+=Name", "U+110000=Name", "U+FFFFFFFF=Name", "U+ZZ=Name",
   "U+E000,=Name", ",U+E000=Name", "U+E000 - U+E0A0=Name", "U+E000-U+E0A0-U+F000=Name", "U+2500=U+002D", "U+2500=U+ZZ", "U+2500=-", "U+0041=a=b", "Name",
+  "U+E000-U+E0A0,=Name", "U+E000-U+E0A0, =Name", "U+E000-U+E0A0,,U+F000=Name", "U+E000,,U+F000=Name", "U+E000-U+E0A0 U+F000=Name", ",=Name", "U+1FFFFF=Name", "U+200000=Name",
+  "U+2500=U+", "U+2500=U+25_00", "U+2500=U++25", "U+2500=U+-0", "U+2500=U+200000", "U+2500=u+zz",
 ];
 
 /** Types with a format of their own. */
@@ -70,14 +73,14 @@ export const TYPE_SAMPLES: Record<string, string[]> = {
   Path: PATHS,
   RepeatablePath: PATHS,
   WorkingDirectory: ["home", "inherit", "/no/such/dir", "~/no/such/dir", "relative/dir", "\"home\"", "\"\"", "HOME"],
-  Command: ["fish", "/bin/zsh -l", "direct:nvim foo", "shell:nvim foo", "direct: nvim", "shell:", "other:nvim", "\"nvim\"", "DIRECT:nvim"],
+  Command: ["fish", "/bin/zsh -l", "direct:nvim foo", "shell:nvim foo", "direct: nvim", "shell:", "other:nvim", "\"nvim\"", "DIRECT:nvim", "direct:", "\"shell: \"", "\" \"", "shell:direct:"],
   SelectionWordChars: [" \t'\"", "\\t", "\\n", "\\\\", "\\", "\\q", "\\x41", "\\x4", "\\u{41}", "\\u{}", "\\u{110000}", "\\u0041", "abc", "│", "\\'\\\"", "\\0"],
   WindowPadding: [
     "0", "2", "2,4", "2, 4", " 2 , 4", "2,", ",4", "2,4,6", "2 4", "2.5", "-1", "-0", "+2", "1_0", "0x10", "2px", "4294967295", "4294967296", "abc", "2,abc", ",",
   ],
   MetricModifier: [
     "0", "1", "-1", "+1", "20%", "-20%", "+20%", "15.5%", "-150%", "0%", "%", "20 %", " 20%", "1.5", "1_0", "1_0%", "0x10", "0x1p4%", "inf%", "nan%", "1e1%", "1e1", "abc",
-    "abc%", "20%%", "2147483647", "2147483648", "-2147483648", "-2147483649", "10px", "007",
+    "abc%", "20%%", "2147483647", "2147483648", "-2147483648", "-2147483649", "10px", "007", "\" 20%\"", "\"20 \"", "-2_0%",
   ],
   RepeatableFontVariation: [
     "wght=400", "wght = 400", "wght=400.5", "wght=-10", "wght=+10", "wght=1e2", "wght=1_0", "wght=inf", "wght=nan", "wght=0x10", "wght=", "wght", "=400", "wgh=400", "weight=400",
@@ -87,16 +90,17 @@ export const TYPE_SAMPLES: Record<string, string[]> = {
   RepeatableClipboardCodepointMap: CODEPOINT_RANGES,
   MouseScrollMultiplier: [
     ...FLOATS, "precision:0.1", "discrete:3", "precision:0.1,discrete:3", "precision:0.1, discrete:3", "discrete:3,precision:0.1", "precision:", "precision", "other:1",
-    "precision:abc", "precision:1,2", "precision:1,precision:2", "precision:1,", "precision=1", "precision: 1", "precision :1", "Precision:1", "\"precision:1\"", "precision:\"1\"",
+    "precision:abc", "precision:1,2", "precision:1,precision:2", "precision:1,", "precision=1", "precision: 1", "precision :1", "Precision:1", "\"precision:1\"", "precision:\"1\"", "precision:\"1", "precision:1,,discrete:3", ",precision:1", "precision:0x10", "precision:1,\u00a0discrete:3", "precision:\"\\x31\"",
   ],
-  BackgroundBlur: [...BOOLEANS, "20", "255", "256", "-1", "-0", "+5", "0x14", "1_0", "1.5", "radius", "macos-glass-regular", "macos-glass-clear", "macos-glass", "abc"],
+  BackgroundBlur: [...BOOLEANS, "20", "255", "256", "-1", "-0", "+5", "0x14", "1_0", "1.5", "radius", "macos-glass-regular", "macos-glass-clear", "macos-glass", "abc", "\" true\"", "\" 20\""],
   Theme: [
     "light:Dracula,dark:Nord", "dark:Nord,light:Dracula", "light:Dracula, dark:Nord", "light: Dracula , dark: Nord", "light:Dracula", "dark:Nord", "light:Dracula,", "Dracula,Nord",
     "light=Dracula,dark=Nord", "light:Dracula,dark:Nord,other:X", "other:Dracula", "light:,dark:Nord", "Light:Dracula,Dark:Nord", "light:Dracula,light:Nord,dark:Nord",
-    "light:\"Dracula\",dark:\"Nord\"",
+    "light:\"Dracula\",dark:\"Nord\"", "\" Dracula \"", "\"light:Dracula , dark:Nord\"", "light:Dracula,,dark:Nord", "light:Dracula,dark:Nord,", "/a:b", "a,b", "light:Dracula,\u00a0dark:Nord", "light:Dracula\u00a0,dark:Nord", "light:\"a,b\",dark:c",
+    "light:\"a\\u{D800}\",dark:b", "light:a\\u{D800},dark:b", "light:a\\u{110000},dark:b", "light:a\\q,dark:b", "light:\"a\"b\",dark:c", "light:\"a\"\"b\",dark:c",
   ],
   RepeatableStringMap: ["KEY=value", "KEY = value", "KEY=", "KEY", "=value", "KEY=a=b", "KEY=\"a b\"", "my key=value", "=", "KEY value"],
-  RepeatableReadableIO: ["raw:hello", "raw:hello\\n", "raw:\\q", "raw:\\", "raw:", "path:/no/such/file", "path:", "path:~/x", "hello", "hello\\q", "hello\\", "other:hello", "RAW:hello", "\\x41", "\\x4", ":"],
+  RepeatableReadableIO: ["raw:hello", "raw:hello\\n", "raw:\\q", "raw:\\", "raw:", "path:/no/such/file", "path:", "path:~/x", "hello", "hello\\q", "hello\\", "other:hello", "RAW:hello", "\\x41", "\\x4", ":", "\\u{D800}", "\\\\u{D800}", "\\u{DFFF}", "\\u{E000}", "\\u{110000}"],
   RepeatableLink: ["regex:abc", "abc"],
   Keybinds: [
     "ctrl+a=new_tab", "ctrl + a = new_tab", "ctrl+a = new_tab", "a=new_tab", "ctrl+shift+a=new_tab", "shift+ctrl+a=new_tab", "ctrl+ctrl+a=new_tab", "ctrl+a+b=new_tab", "ctrl+=new_tab",
@@ -129,16 +133,17 @@ export const TYPE_SAMPLES: Record<string, string[]> = {
   ],
   KeyRemapSet: [
     "ctrl=super", "ctrl = super", "left_ctrl=right_alt", "ctrl=ctrl", "cmd=ctrl", "opt=alt", "control=command", "shift=alt", "a=b", "ctrl=a", "ctrl=", "=ctrl", "ctrl", "ctrl+shift=alt", "ctrl=alt,shift=ctrl", "CTRL=super", "caps_lock=ctrl", "left_nope=ctrl",
-    "right_super=left_super", "ctrl:super",
+    "right_super=left_super", "ctrl:super", "_ctrl=super", "left_cmd=right_opt", "left__ctrl=super", "\" ctrl=super\"", "\"ctrl=super \"", "ctrl=super=alt",
   ],
   RepeatableCommand: [
     "title:Foo,action:new_tab", "title:Foo, action:new_tab", "title:Foo,description:Bar,action:new_tab", "title:\"Foo, Bar\",action:new_tab", "title:Foo,action:\"text:a,b\"", "title:Foo", "action:new_tab", "title:Foo,action:nope", "title:,action:new_tab",
     "title:Foo,action:", "title:Foo,action:new_tab,other:x", "title=Foo,action=new_tab", "clear", "Clear", "title:Foo,action:goto_tab:1", "title:Foo,action:goto_tab", "Foo", "title:\"Foo,action:new_tab", "title:Foo,action:new_tab,",
-    "title: Foo , action: new_tab", "Title:Foo,action:new_tab", "title:Foo,title:Bar,action:new_tab", "title:Fo\\qo,action:new_tab", "title:\"Fo\\qo\",action:new_tab",
+    "title: Foo , action: new_tab", "Title:Foo,action:new_tab", "title:Foo,title:Bar,action:new_tab", "title:Fo\\qo,action:new_tab", "title:\"Fo\\qo\",action:new_tab", "title:a\\u{41},action:new_tab", "title:a,,action:new_tab", "title:a,action:unbind", "title:a,action:clear", "title:a,action:new_tab,description:", "title:\"a\\\",action:new_tab",
+    "title:a,action:\"goto_tab:\\x31\"", "title:a,action:nope,action:new_tab", "title:a,action:\" new_tab\"", "title:a,action:text :b", "title:a,action:new_tab\u00a0,description:x", "title:a,\u00a0action:new_tab", "title:a,action:new_tab :", "title:a,action:new_tab: x", "title:a,action::", "title:a,action:NEW_TAB", "title:a,action:Bad Name", "\" clear\"", "title:a,action:text:b=c", "title:a,action:=new_tab",
   ],
   QuickTerminalSize: [
     "20%", "300px", "20%,300px", "300px,20%", "20%, 300px", " 20% , 300px ", "20", "300", "20.5%", "300.5px", "0%", "0px", "150%", "-20%", "-300px", "+20%", "+5px", "20%,", ",20%", "20%,300px,5%", "%", "px", "20 %", "300 px", "300PX", "abc", "4294967295px",
-    "4294967296px", "1_0px", "0x10px", "1e1%", "inf%", "nan%", "20%%",
+    "4294967296px", "1_0px", "0x10px", "1e1%", "inf%", "nan%", "20%%", "-0%", "-0x0%", "-0x1%", "-nan%", "-inf%", "-1e-50%", "1e39%", "\" 20%\"", "\"20% \"", ",", "20%\"",
   ],
 };
 
@@ -154,6 +159,13 @@ export const ACTION_PARAMETER_SAMPLES: Record<string, string[]> = {
   WriteScreen: ["copy", "paste", "open"].flatMap((action) => [action, ...["plain", "vt", "html", "text", ""].map((format) => `${action},${format}`)]),
   SplitResizeParameter: ["up,10", "down,0", "left,65535", "right,65536", "up,-0", "up,-1", "up,1.5", "up,1_0", "up,+5", "up, 10", "up,10,5", "up", "up,", "10,up", "top,10", ""],
   CursorKey: ["application", "normal", "a,b"],
+};
+
+/** The same for command palette entries, which name the parts of a parameter. */
+export const PALETTE_PARAMETER_SAMPLES: Record<string, string[]> = {
+  ...ACTION_PARAMETER_SAMPLES,
+  WriteScreen: ["copy", "open,html", "action:copy,emit:plain", "emit:vt, action:paste", "action:open,emit:html,", "action:open", "emit:html", "action:nope,emit:html", "action:open,emit:text", "action:open,emit:html,x:y", ""],
+  SplitResizeParameter: ["up,10", "0:up,1:10", "1:0x10,0:left", "0:down,1:65535", "0:down,1:65536", "0:down,1:-1", "0:top,1:10", "0:up", ""],
 };
 
 /** Key names Ghostty doesn't have, or spells another way. */
@@ -172,7 +184,7 @@ export function flagSamples(flags: string[]): string[] {
   const [first, second = first] = flags;
   return [
     ...flags, ...flags.map((flag) => `no-${flag}`), ...BOOLEANS, flags.join(","), `${first},no-${second}`, `${first}, no-${second}`, `${first} ,no-${second}`, `${first},no-${first}`,
-    `${first},`, `,${first}`, `${first},,${second}`, ",", `${first},nope`, `no-no-${first}`, `no-`, `${first}=true`, first.toUpperCase(), `${first} ${second}`, `true,${first}`, "nope", "none", "all", "default",
+    `${first},`, `,${first}`, `${first},,${second}`, ",", `${first},nope`, `no-no-${first}`, `no-`, `${first}=true`, first.toUpperCase(), `" ${first}"`, `" true"`, `no- ${first}`, `${first} ${second}`, `true,${first}`, "nope", "none", "all", "default",
   ];
 }
 

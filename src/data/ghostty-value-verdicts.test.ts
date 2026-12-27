@@ -41,8 +41,8 @@ describe("Ghostty's answers for sample values", () => {
     const refused = types.flatMap(({ options, rejected }) =>
       options.flatMap((id) => offeredValues(id).filter((value) => rejected.includes(value)).map((value) => `${id} = ${value}`))
     );
-    // Tabs on the side are for Ghostty before 1.2, and `link` says that Ghostty doesn't read it yet.
-    expect(refused).toEqual(["link = https://.*=copy_to_clipboard", "gtk-tabs-location = left", "gtk-tabs-location = right"]);
+    // Tabs on the side are for Ghostty before 1.2.
+    expect(refused).toEqual(["gtk-tabs-location = left", "gtk-tabs-location = right"]);
   });
 
   it("cover the pinned release, every option and every value Spectre offers", () => {

@@ -105,7 +105,7 @@ describe("numbers match Ghostty's", () => {
     expect(exportGhosttyConfig(result)).toContain(` = ${Object.values(config)[0]}\n`);
   });
 
-  it.each(["font-size = inf", "font-size = nan", "font-size = 0x10"])("says %s is valid but unsupported", (line) => {
+  it.each(["font-size = inf", "font-size = nan", "font-size = 0x10", "font-size = 1e39", "background-opacity = 1e400"])("says %s is valid but unsupported", (line) => {
     expect(imported(line)).toEqual({ config: {}, code: "unsupported-number-form" });
   });
 
@@ -169,6 +169,74 @@ describe("window padding saved by an earlier version", () => {
   });
 });
 
+describe("text Ghostty can't read, saved by an earlier version", () => {
+  it.each([
+    ["quick-terminal-size", "20"],
+    ["adjust-cell-height", "10px"],
+    ["shell-integration-features", "cursor,"],
+    ["bold-color", "nocolor"],
+    ["background-blur", "300"],
+    ["theme", "light:Dracula"],
+    ["resize-overlay-duration", "99999999999999999999s"],
+  ])("clears %s = %j in saved settings and links", (key, value) => {
+    const saved = { [key]: value, title: "ok" };
+    expect({ ...normalizeConfigValues(saved) }).toEqual({ title: "ok" });
+    const shared = validateSharedConfig(saved);
+    expect({ ...shared.config }).toEqual({ title: "ok" });
+    expect(shared.dropped.map((dropped) => dropped.key)).toEqual([key]);
+  });
+
+  it("removes the space durations allowed before a unit", () => {
+    expect({ ...normalizeConfigValues({ "undo-timeout": "1 h 30 m" }) }).toEqual({ "undo-timeout": "1h 30m" });
+  });
+
+  it("keeps a bad line in a list, where the editor explains it", () => {
+    const env = ["EDITOR=nvim", "OOPS"];
+    expect({ ...normalizeConfigValues({ env }) }).toEqual({ env });
+    expect({ ...validateSharedConfig({ env }).config }).toEqual({ env });
+  });
+
+  it("reads a number or a boolean as the text it stands for", () => {
+    const saved = { "background-blur": 20, "font-synthetic-style": false };
+    const text = { "background-blur": "20", "font-synthetic-style": "false" };
+    expect({ ...normalizeConfigValues(saved) }).toEqual(text);
+    expect({ ...validateSharedConfig(saved).config }).toEqual(text);
+  });
+});
+
+describe("command palette entries", () => {
+  const id = "command-palette-entry";
+  const problems = (action: string) => {
+    const { errors, warnings } = validateConfigValue(getOptionById(id)!, `title:a,action:${action}`);
+    return [...errors, ...warnings].join(" ");
+  };
+
+  // Ghostty reads these with other rules than the same action in a keybind.
+  it("needs the parameters a keybind can leave out", () => {
+    expect(problems("copy_to_clipboard")).toContain("needs one of these parameters: mixed, plain, html, vt");
+    expect(problems("copy_to_clipboard:mixed")).toBe("");
+  });
+
+  it("suggests a form Ghostty reads for a parameter with two parts", () => {
+    for (const action of ["resize_split:up,10", "write_screen_file:open"]) {
+      const suggestion = /"([^"]+)"\.$/.exec(problems(`"${action}"`))?.[1];
+      expect(suggestion).toMatch(new RegExp(`^${action.split(":")[0]}:`));
+      expect(problems(`"${suggestion}"`)).toBe("");
+    }
+  });
+
+  it("keeps an action a newer Ghostty may have, with a warning", () => {
+    const line = "title:Later,action:future_action:1";
+    const { candidateConfig, diagnostics } = analyzeGhosttyConfig(`${id} = ${line}`);
+    expect(candidateConfig[id]).toEqual(line);
+    expect(diagnostics).toMatchObject([{ code: "keybind-runtime-dependent", severity: "warning" }]);
+  });
+
+  it("rejects the action that crashes Ghostty", () => {
+    expect(imported(`${id} = title:a,action:"cursor_key:normal:a,application:b"`)).toEqual({ config: {}, code: "invalid-format" });
+  });
+});
+
 describe("selection-word-chars", () => {
   const id = "selection-word-chars";
 
@@ -178,7 +246,7 @@ describe("selection-word-chars", () => {
 
   it.each(["\\|", "\\q", "a\\", "\\u003c", "\\u{}", "\\u{110000}", "\\x4", "\\0"])("rejects %j", (text) => {
     expect(isValid(id, text)).toBe(false);
-    expect(imported(`${id} = ${text}`)).toEqual({ config: {}, code: "invalid-escape" });
+    expect(imported(`${id} = ${text}`)).toEqual({ config: {}, code: "invalid-format" });
   });
 
   it("handles very long text, and share links drop it before looking at it", () => {

@@ -17,6 +17,7 @@ import { compareGhosttyVersions, getThemeIntroducedIn, shortGhosttyVersion } fro
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
 import { StringOption } from "@/lib/schema/types";
 import { cn } from "@/lib/utils";
+import { validateConfigValue } from "@/lib/utils/config-validation";
 import { SettingWrapper } from "./SettingWrapper";
 
 const NONE_LABEL = "None (Ghostty default)";
@@ -42,6 +43,7 @@ export function ThemeInput({ option }: ThemeInputProps) {
   // A name that differs only by case still points at a built-in theme: don't offer it as custom.
   const offerTyped =
     typed !== "" && !GHOSTTY_BUILTIN_THEMES.some((name) => name.toLowerCase() === typed.toLowerCase());
+  const typedErrors = validateConfigValue(option, typed).errors;
 
   function choose(next: string) {
     if (next === "") resetValue(option.id);
@@ -88,6 +90,12 @@ export function ThemeInput({ option }: ThemeInputProps) {
           <PopoverContent className="w-[var(--radix-popover-trigger-width)] min-w-64 p-0" align="start">
             <Command>
               <CommandInput placeholder="Search themes..." value={search} onValueChange={setSearch} />
+              {/* Outside the list: a listbox may only hold options. */}
+              {offerTyped && typedErrors.length > 0 && (
+                <p className="px-3 py-2 text-xs text-muted-foreground" role="status">
+                  {typedErrors.join(" ")}
+                </p>
+              )}
               <CommandList className="max-h-[300px]">
                 <CommandGroup>
                   <CommandItem value={NONE_LABEL} onSelect={() => choose("")}>
@@ -112,7 +120,7 @@ export function ThemeInput({ option }: ThemeInputProps) {
                 </CommandGroup>
                 {/* Outside the group: cmdk hides a group whose items were all filtered out,
                     and the typed value must stay reachable whatever the search matches. */}
-                {offerTyped && (
+                {offerTyped && typedErrors.length === 0 && (
                   <CommandItem forceMount value={`use ${typed}`} onSelect={() => choose(typed)}>
                     <Check className="size-4 opacity-0" />
                     <span className="truncate">

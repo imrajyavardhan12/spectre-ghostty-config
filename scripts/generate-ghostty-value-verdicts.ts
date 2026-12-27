@@ -7,7 +7,7 @@ import compatibility from "../compatibility.json";
 import { allOptions } from "../src/data/ghostty-options";
 import committed from "../src/data/ghostty-value-verdicts.json";
 import { SCHEMA_DRIFT_USER_AGENT } from "../src/lib/utils/schema-drift";
-import { ACTION_PARAMETER_SAMPLES, enumSamples, flagSamples, KEY_NEAR_MISSES, offeredValues, TYPE_SAMPLES } from "./ghostty-value-samples";
+import { ACTION_PARAMETER_SAMPLES, enumSamples, flagSamples, KEY_NEAR_MISSES, offeredValues, PALETTE_PARAMETER_SAMPLES, TYPE_SAMPLES } from "./ghostty-value-samples";
 
 /**
  * Records which sample values Ghostty accepts for each type in its Config.zig. `ghostty-value-verdicts.test.ts`
@@ -71,8 +71,8 @@ if (missing.length || types.size !== allOptions.length) throw new Error(`Options
 const byType = new Map<string, string[]>();
 for (const [id, type] of types) byType.set(type, [...(byType.get(type) ?? []), id]);
 
-/** Every keybind action in Ghostty's source, alone and with each parameter that has a name. */
-function actionSamples(binding: string): string[] {
+/** Every action in Ghostty's source, alone and with each parameter that has a name. */
+function actionSamples(binding: string, parameterSamples: Record<string, string[]>): string[] {
   const body = /^pub const Action = union\(enum\) \{$([\s\S]*?)^\};$/m.exec(binding)?.[1];
   if (!body) throw new Error("Couldn't find the keybind actions in Binding.zig.");
   // Ghostty's list ends where the types and functions of the union start.
@@ -80,13 +80,13 @@ function actionSamples(binding: string): string[] {
   const ghostty = fields.flatMap((line) => {
     const [, action, type] = /^ {4}([a-z_]+)(?:: ([^,]+))?,$/.exec(line) ?? [];
     if (!action) throw new Error(`Couldn't read this keybind action in Binding.zig: ${line.trim()}`);
-    const samples = ACTION_PARAMETER_SAMPLES[type ?? ""];
+    const samples = parameterSamples[type ?? ""];
     if (samples) return [action, ...samples.map((parameter) => `${action}:${parameter}`)];
     const names = type && new RegExp(`^ {4}pub const ${type} = enum \\{$([\\s\\S]*?)^ {4}\\};$`, "m").exec(body)?.[1];
     return [action, ...[...(names || "").matchAll(/^ {8}([a-z_]+),/gm)].map((match) => `${action}:${match[1]}`)];
   });
   if (ghostty.length < 90) throw new Error(`Only found ${ghostty.length} keybind actions in Binding.zig.`);
-  return ghostty.map((action) => `ctrl+a=${action}`);
+  return ghostty;
 }
 
 /** Every key name Ghostty reads, in its own spelling, as a W3C code, and in the old spellings it still takes. */
@@ -99,7 +99,11 @@ function keySamples(binding: string, key: string): string[] {
   return [...names, ...w3c, ...oldNames, ...KEY_NEAR_MISSES].map((name) => `ctrl+${name}=new_tab`);
 }
 const binding = await source("src/input/Binding.zig");
-const keybindSamples = [...actionSamples(binding), ...keySamples(binding, await source("src/input/key.zig"))];
+const keybindSamples = [...actionSamples(binding, ACTION_PARAMETER_SAMPLES).map((action) => `ctrl+a=${action}`), ...keySamples(binding, await source("src/input/key.zig"))];
+// Ghostty panics on cursor_key in a palette entry, which would lose every answer.
+const paletteSamples = actionSamples(binding, PALETTE_PARAMETER_SAMPLES)
+  .filter((action) => !action.startsWith("cursor_key"))
+  .map((action) => `title:a,action:"${action}"`);
 
 const samples = new Map<string, string[]>();
 for (const [type, ids] of byType) {
@@ -111,6 +115,7 @@ for (const [type, ids] of byType) {
     list = found.kind === "flags" ? flagSamples(found.tags) : enumSamples(found.tags);
   }
   if (type === "Keybinds") list = [...list, ...keybindSamples];
+  if (type === "RepeatableCommand") list = [...list, ...paletteSamples];
   samples.set(type, [...new Set([...list, ...ids.flatMap(offeredValues)])]);
 }
 

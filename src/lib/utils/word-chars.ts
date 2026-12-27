@@ -1,15 +1,24 @@
-// `selection-word-chars` is read with Zig string escapes, so a backslash always starts one.
+// `selection-word-chars`, `input` and quoted fields are read with Zig string escapes, so a backslash always starts one.
 const ESCAPE = /\\(?:[nrt\\'"]|x[0-9a-fA-F]{2}|u\{([0-9a-fA-F]+)\})/g;
 const ESCAPE_OR_STRAY = /\\(?:[nrt\\'"]|x[0-9a-fA-F]{2}|u\{[0-9a-fA-F]+\})?/g;
 const MAX_CODEPOINT = 0x10ffff;
+const isSurrogate = (codepoint: number) => codepoint >= 0xd800 && codepoint <= 0xdfff;
+
+/** The text without its escapes, leaving those whose codepoint isn't allowed. */
+function withoutEscapes(text: string, isAllowed: (codepoint: number) => boolean): string {
+  return text.replace(ESCAPE, (escape, codepoint?: string) =>
+    codepoint !== undefined && !isAllowed(parseInt(codepoint, 16)) ? escape : ""
+  );
+}
 
 /** Whether Ghostty can read this `selection-word-chars` value: no backslash is left once its escapes are gone. */
 export function isValidWordChars(text: string): boolean {
-  return !text
-    .replace(ESCAPE, (escape, codepoint?: string) =>
-      codepoint !== undefined && parseInt(codepoint, 16) > MAX_CODEPOINT ? escape : ""
-    )
-    .includes("\\");
+  return !withoutEscapes(text, (codepoint) => codepoint <= MAX_CODEPOINT).includes("\\");
+}
+
+/** Whether Ghostty can turn this text into bytes, which half a surrogate pair has none of. */
+export function isValidZigString(text: string): boolean {
+  return !withoutEscapes(text, (codepoint) => codepoint <= MAX_CODEPOINT && !isSurrogate(codepoint)).includes("\\");
 }
 
 /**

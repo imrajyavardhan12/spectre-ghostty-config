@@ -66,4 +66,19 @@ describe('TextInputWithSuggestions', () => {
     rerender(<TextInputWithSuggestions option={single} />);
     expect(screen.getByText('Use')).toBeTruthy();
   });
+
+  it('keeps text Ghostty rejects out of the config, and a chip still completes it', () => {
+    render(<TextInputWithSuggestions option={flags} />);
+    const input = screen.getByRole('textbox') as HTMLInputElement;
+
+    fireEvent.change(input, { target: { value: 'audio,' } });
+    expect(input.value).toBe('audio,');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(screen.getByRole('alert').textContent).toContain('Use a comma-separated list of');
+    expect(useConfigStore.getState().config['bell-features']).toBeUndefined();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Title' }));
+    expect(useConfigStore.getState().config['bell-features']).toBe('audio,title');
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
 });

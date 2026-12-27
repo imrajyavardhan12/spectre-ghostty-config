@@ -25,3 +25,16 @@ export function readZigFloat(text: string): { kind: "decimal"; text: string } | 
   const digits = text.replace(/(?<=\d)_(?=\d)/g, "");
   return DECIMAL_FLOAT_PATTERN.test(digits) ? { kind: "decimal", text: digits } : null;
 }
+
+// What Zig's `parseInt` with base 0 accepts: an optional sign (a minus only on zero when unsigned), a
+// decimal, 0x, 0o or 0b number with underscores between digits, and no surrounding whitespace.
+const INTEGER_PATTERN =
+  /^[+-]?(?:0[xX][0-9a-fA-F]+(?:_+[0-9a-fA-F]+)*|0[oO][0-7]+(?:_+[0-7]+)*|0[bB][01]+(?:_+[01]+)*|[0-9]+(?:_+[0-9]+)*)$/;
+
+/** The integer Zig reads from this text, or null when it isn't one. The caller checks the range. */
+export function parseZigInteger(text: string): bigint | null {
+  if (!INTEGER_PATTERN.test(text)) return null;
+  // BigInt reads a prefixed number and a decimal with leading zeros the way Zig does.
+  const digits = BigInt(text.replace(/^[+-]/, "").replaceAll("_", ""));
+  return text.startsWith("-") ? -digits : digits;
+}
