@@ -185,7 +185,7 @@ describe("findSensitiveSettings", () => {
   });
 
   it("flags theme files, which can set any option, but not theme names", () => {
-    for (const theme of ["/tmp/x", "~/x", "light:Nord,dark:/tmp/x", "light: ~/x, dark: Nord", String.raw`light:"\x2ftmp/x",dark:Nord`, String.raw`light:"\x2ftmp""\u{1a0000}",dark:Nord`]) {
+    for (const theme of ["/tmp/x", "~/x", "light:Nord,dark:/tmp/x", "light: ~/x, dark: Nord", String.raw`light:"\x2ftmp/x",dark:Nord`, String.raw`light:"\x2ftmp""\u{1a0000}",dark:Nord`, `light:\u00a0${String.raw`"\x2ftmp/x"`},dark:Nord`]) {
       expect(findSensitiveSettings({ theme })).toEqual([{ key: "theme", values: [theme], reason: "loads-config" }]);
     }
     expect(flagged("theme", "Rose Pine")).toEqual([]);

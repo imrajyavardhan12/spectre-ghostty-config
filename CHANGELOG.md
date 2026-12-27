@@ -30,7 +30,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ### Security
 
-- The security notice now flags a command palette entry that types a command when there is a space around the action's name (`action:text :`). Ghostty accepts the space, and the notice used to miss it. An entry that uses `cursor_key` is flagged too, and Spectre rejects it, because it can crash Ghostty.
+- The security notice now flags a command palette entry that types a command when there is a space around the action's name (`action:text :`). Ghostty accepts the space, and the notice used to miss it. An entry that types a command with `cursor_key` is flagged too. The editor and imports reject that action, because it can crash Ghostty.
 
 ## [0.7.3] - 2026-12-25
 
