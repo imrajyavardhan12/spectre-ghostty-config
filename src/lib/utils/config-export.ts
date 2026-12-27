@@ -63,7 +63,7 @@ function formatValue(key: string, value: unknown): string {
 function newerValueLines(key: string, value: unknown, target: string): string[] {
   const option = getConfigOption(key);
   if (key === "theme") return isThemeValueSupportedIn(value, target) ? [] : [`${key} = ${value}`];
-  // bold-color is a free-text option in Spectre, but Ghostty reads it as a color or `bright`.
+  // bold-color is a string option in Spectre, because Ghostty reads it as a color or `bright`.
   if (option?.type === "color" || key === "bold-color") {
     // macos-icon-screen-color holds a comma-separated list of colors.
     const colors = typeof value === "string" ? value.split(",") : [];
