@@ -59,10 +59,10 @@ function mapCursorStyle(style: string): "block" | "underline" | "bar" {
   }
 }
 
-function mapCursorBlink(blink: unknown): boolean {
-  if (typeof blink === "boolean") return blink;
-  if (typeof blink === "string") return blink === "true";
-  return false;
+/** Unset, Ghostty's cursor blinks. Someone who asked for less motion gets that only by setting it. */
+function mapCursorBlink(blink: unknown, reducedMotion: boolean): boolean {
+  if (blink === undefined || blink === null || blink === "") return !reducedMotion;
+  return blink !== false && blink !== "false";
 }
 
 const CSS_GENERIC_FONT_FAMILIES = new Set([
@@ -113,11 +113,11 @@ function mapFontFamily(fontFamily: unknown): string {
   return "monospace";
 }
 
-export function mapConfigToTerminalOptions(config: ConfigValues): ITerminalOptions {
+export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): ITerminalOptions {
   const fontSize = (config["font-size"] as number) || 13;
   const fontFamily = mapFontFamily(config["font-family"]);
   const cursorStyle = mapCursorStyle((config["cursor-style"] as string) || "block");
-  const cursorBlink = mapCursorBlink(config["cursor-style-blink"]);
+  const cursorBlink = mapCursorBlink(config["cursor-style-blink"], reducedMotion);
 
   return {
     cols: 80,
@@ -188,15 +188,43 @@ const GHOSTTY_DEFAULT_COLORS = {
 /** What shows through a see-through window: the page behind the preview, `--background` in globals.css. */
 export const PREVIEW_BACKDROP = "#141615";
 
+const isHexColor = (color: string) => /^#[0-9a-f]{6}$/i.test(color);
+const channels = (hex: string) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+
+/** `color` at `alpha` over another one, both as #rrggbb. */
+function mixOver(color: string, under: string, alpha: number): string {
+  const below = channels(under);
+  const mixed = channels(color).map((value, index) => Math.round(value * alpha + below[index] * (1 - alpha)));
+  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+}
+
 /** `color` at `opacity` over the backdrop. A color this can't read comes back unchanged. */
 function blendOverBackdrop(color: string, opacity: unknown): string {
-  if (typeof opacity !== "number" || !(opacity < 1) || !/^#[0-9a-f]{6}$/i.test(color)) return color;
-  const alpha = Math.max(opacity, 0);
-  const channel = (hex: string, index: number) => parseInt(hex.slice(1 + index * 2, 3 + index * 2), 16);
-  const mixed = [0, 1, 2].map((index) =>
-    Math.round(channel(color, index) * alpha + channel(PREVIEW_BACKDROP, index) * (1 - alpha))
-  );
-  return `#${mixed.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
+  if (typeof opacity !== "number" || !(opacity < 1) || !isHexColor(color)) return color;
+  return mixOver(color, PREVIEW_BACKDROP, Math.max(opacity, 0));
+}
+
+/** The WCAG contrast ratio of two #rrggbb colors, from 1 to 21. */
+export function contrastRatio(a: string, b: string): number {
+  const luminance = (color: string) => {
+    const [red, green, blue] = channels(color).map((value) => {
+      const channel = value / 255;
+      return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  };
+  const [darker, lighter] = [luminance(a), luminance(b)].sort((x, y) => x - y);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+/**
+ * The color for the small text in the preview's title bar: the window's text color at `strength`, or as strong as
+ * it takes to read it (WCAG AA, 4.5:1). Black or white stands in for a text color too close to the background.
+ */
+export function resolveTitleColor(background: string, foreground: string, strength: number): string {
+  if (!isHexColor(background) || !isHexColor(foreground)) return foreground;
+  const choices = [mixOver(foreground, background, strength), foreground, "#ffffff", "#000000"];
+  return choices.find((color) => contrastRatio(color, background) >= 4.5) ?? foreground;
 }
 
 /** The web engine takes black for "not set" and draws its own color instead, so black is one step lighter here. */
@@ -246,9 +274,10 @@ export function resolvePreviewColors(config: ConfigValues) {
  */
 export function getPreviewSignature(
   config: ConfigValues,
-  appliedTheme: string | null = null
+  appliedTheme: string | null = null,
+  reducedMotion = false
 ): string {
-  const options = mapConfigToTerminalOptions(config);
+  const options = mapConfigToTerminalOptions(config, reducedMotion);
 
   return JSON.stringify({
     fontSize: options.fontSize,

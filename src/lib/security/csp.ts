@@ -1,9 +1,10 @@
 // Content Security Policy builder.
 //
-// Spectre loads resources from a small, fixed set of origins. The policy below
+// In production Spectre loads everything from its own origin. The policy below
 // reflects exactly what the app needs - nothing more. Any new external
 // dependency MUST be added here with a justification comment, otherwise it
-// will be blocked in production.
+// will be blocked in production. Every browser test fails when the page breaks
+// this policy (e2e/fixtures.ts).
 //
 // References:
 //   - https://developer.mozilla.org/en-US/docs/Web/HTTP/CSP
@@ -21,39 +22,29 @@
  *
  *   - default-src 'self': baseline; everything not explicitly allowed is
  *     blocked.
- *   - script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'
- *     https://*.vercel-insights.com https://*.vercel.com blob::
- *     - 'unsafe-inline' is currently required by Next.js' inline hydration
- *       scripts and by dynamically-injected styles for the WASM-backed
- *       terminal preview. Upgrading to nonce-based scripts is a known
- *       follow-up; left as a future task because it requires middleware
- *       changes.
+ *   - script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval':
+ *     - 'unsafe-inline' is required by Next.js' inline hydration scripts.
+ *       Nonces would replace it, but they need every page rendered per
+ *       request, and Spectre's pages are static.
  *     - 'wasm-unsafe-eval' allows libghostty's same-origin WebAssembly
  *       module to compile without reopening broad JavaScript eval.
- *     - blob: is required for the libghostty WASM module which loads its
- *       helpers via blob URLs.
- *     - Vercel Analytics + Speed Insights ship tiny inline scripts that
- *       phone home; we allow only the official Vercel domains.
- *     - In development only, the debug builds of those scripts load from
+ *     - Vercel Analytics + Speed Insights load from paths that
+ *       Vercel serves on our own origin (/_vercel/, or a random name). In
+ *       development only, their debug builds load from
  *       https://va.vercel-scripts.com, so the `isDev` branch below allows it.
- *       Production loads them same-origin from /_vercel/.
  *   - style-src 'self' 'unsafe-inline':
- *     - 'unsafe-inline' is required for Tailwind's emitted styles and
- *       shadcn/ui's Radix primitives that set inline styles.
+ *     - 'unsafe-inline' is required for the style attributes that React,
+ *       shadcn/ui's Radix primitives and the terminal preview set.
  *   - img-src 'self' data:
- *     - `data:` is required for the Ghostty preview's binary image data
- *       and for several SVG icons.
+ *     - `data:` is required for the background texture in globals.css.
  *     - Spectre loads no external images, so no remote host is allowed.
- *   - font-src 'self' data::
- *     - `next/font/google` self-hosts Inter at build time, so Google
+ *   - font-src 'self':
+ *     - `next/font/google` self-hosts the fonts at build time, so Google
  *       Fonts domains are NOT required.
- *     - `data:` is needed for inlined icon fonts.
- *   - connect-src 'self' https://*.vercel-insights.com https://*.vercel.com:
- *     - Vercel Analytics + Speed Insights. Everything else, the theme catalog
- *       and the WASM module included, comes from our own origin.
- *   - worker-src 'self' blob::
- *     - The libghostty WASM terminal spawns a Web Worker that uses
- *       blob: URLs for its helpers.
+ *   - connect-src 'self':
+ *     - The theme catalog, the WASM module and Vercel's analytics endpoints
+ *       are all same-origin.
+ *   - worker-src 'none': nothing starts a worker, the terminal included.
  *   - frame-ancestors 'none': disable embedding (anti-clickjacking).
  *     This is also reinforced by X-Frame-Options for older browsers.
  *   - base-uri 'self': prevent <base> tag injection which could
@@ -68,23 +59,12 @@
 export function buildCsp(isDev: boolean): string {
   const directives: Record<string, string[]> = {
     "default-src": ["'self'"],
-    "script-src": [
-      "'self'",
-      "'unsafe-inline'",
-      "'wasm-unsafe-eval'",
-      "https://*.vercel-insights.com",
-      "https://*.vercel.com",
-      "blob:",
-    ],
+    "script-src": ["'self'", "'unsafe-inline'", "'wasm-unsafe-eval'"],
     "style-src": ["'self'", "'unsafe-inline'"],
     "img-src": ["'self'", "data:"],
-    "font-src": ["'self'", "data:"],
-    "connect-src": [
-      "'self'",
-      "https://*.vercel-insights.com",
-      "https://*.vercel.com",
-    ],
-    "worker-src": ["'self'", "blob:"],
+    "font-src": ["'self'"],
+    "connect-src": ["'self'"],
+    "worker-src": ["'none'"],
     "frame-ancestors": ["'none'"],
     "base-uri": ["'self'"],
     "form-action": ["'self'"],
@@ -100,7 +80,7 @@ export function buildCsp(isDev: boolean): string {
     //   - http: localhost and 127.0.0.1 (Next.js dev server)
     //   - va.vercel-scripts.com: Vercel Analytics and Speed Insights load their
     //     debug scripts from there in development. In production they load
-    //     same-origin /_vercel/ scripts, which 'self' already covers.
+    //     same-origin scripts, which 'self' already covers.
     directives["script-src"] = [
       ...directives["script-src"],
       "'unsafe-eval'",

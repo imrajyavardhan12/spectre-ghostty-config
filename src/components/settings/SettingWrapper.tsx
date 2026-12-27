@@ -1,9 +1,10 @@
 "use client";
 
 import { ReactNode, useMemo } from "react";
-import { RotateCcw, Info, ExternalLink, ClockArrowUp } from "lucide-react";
+import { RotateCcw, Info, ExternalLink, ClockArrowUp, Eye, EyeOff } from "lucide-react";
 import { useConfigStore } from "@/lib/store/config-store";
 import { isOptionSupportedIn } from "@/lib/ghostty-versions";
+import { getPreviewHint, isShownInPreview } from "@/lib/ghostty/preview-support";
 import { getOptionById } from "@/data/ghostty-options";
 import { formatDefaultText } from "@/lib/utils/default-text";
 import { cn } from "@/lib/utils";
@@ -42,6 +43,7 @@ interface SettingWrapperProps {
 /**
  * One setting as a row inside its group card. States never rely on color alone:
  * configured adds a word and a reset button, newer-than-target says "Needs x.y".
+ * A setting the preview can't show says so once it is changed, when someone would look for the effect.
  */
 export function SettingWrapper({
   id,
@@ -58,6 +60,9 @@ export function SettingWrapper({
 }: SettingWrapperProps) {
   const targetVersion = useConfigStore((state) => state.targetVersion);
   const needsNewerGhostty = !isOptionSupportedIn(id, targetVersion);
+
+  const shownInPreview = isShownInPreview(id);
+  const previewHint = getPreviewHint(id);
 
   const defaultText = useMemo(() => {
     const option = layout === "side" ? getOptionById(id) : undefined;
@@ -120,6 +125,12 @@ export function SettingWrapper({
               {platform.map((p) => PLATFORM_LABELS[p] ?? p).join(", ")}
             </Badge>
           )}
+          {(shownInPreview || isModified) && (
+            <Badge variant="outline">
+              {shownInPreview ? <Eye aria-hidden="true" /> : <EyeOff aria-hidden="true" />}
+              {shownInPreview ? "In preview" : "Not in preview"}
+            </Badge>
+          )}
         </div>
 
         <div className="mt-0.5 flex items-center gap-1.5">
@@ -139,6 +150,7 @@ export function SettingWrapper({
         <div className="mt-1.5 flex items-start gap-1.5">
           <p className="text-[13px] leading-relaxed text-muted-foreground">
             {description}
+            {previewHint && ` ${previewHint}`}
             {defaultText && (
               <>
                 {" "}

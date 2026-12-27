@@ -3,6 +3,8 @@
 import { Activity, StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { getOptionById } from '@/data/ghostty-options';
+import { PREVIEWED_SETTING_IDS } from '@/lib/ghostty/preview-support';
 import { useConfigStore } from '@/lib/store/config-store';
 import { GhosttyPreview } from './GhosttyPreview';
 
@@ -26,7 +28,19 @@ const mocks = vi.hoisted(() => ({
   failNextOpen: false,
   focusCalls: 0,
   cols: 92,
+  watchConfig: null as ((config: Record<string, unknown>) => Record<string, unknown>) | null,
 }));
+
+vi.mock('@/lib/ghostty/preview-theme', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/ghostty/preview-theme')>();
+  return {
+    ...actual,
+    mergePreviewTheme: (...args: Parameters<typeof actual.mergePreviewTheme>) => {
+      const merged = actual.mergePreviewTheme(...args);
+      return mocks.watchConfig ? mocks.watchConfig(merged) : merged;
+    },
+  };
+});
 
 vi.mock('@/lib/ghostty/init', () => ({
   initGhostty: mocks.initGhosttyMock,
@@ -39,6 +53,7 @@ vi.mock('ghostty-web', () => {
     open = vi.fn(function (this: MockTerminal) {
       if (mocks.failNextOpen) {
         mocks.failNextOpen = false;
+    mocks.watchConfig = null;
         throw new Error('open failed');
       }
       // Like ghostty-web, open() ends by focusing the terminal.
@@ -193,8 +208,26 @@ describe('GhosttyPreview lifecycle', () => {
       foreground: '#ffffff',
       red: '#cc6666',
     });
+    expect(screen.getByText(/^Ghostty Preview/).closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+  });
+
+  // The macOS title is softer than the Linux one: white at 60% over the background, against plain white.
+  it.each([
+    ['MacIntel', '#a9abae'],
+    ['Linux x86_64', '#ffffff'],
+  ])('draws a readable title on %s', (platform, color) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    // jsdom names the machine the tests run on here.
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
+    render(<GhosttyPreview />);
     const title = screen.getByText(/^Ghostty Preview/);
-    expect(title.closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+    expect(title).toHaveStyle({ color });
+
+    // The C64 theme's own colors are too close to each other for small text.
+    act(() => {
+      useConfigStore.getState().setValue('background', '#40318d');
+      useConfigStore.getState().setValue('foreground', '#7869c4');
+    });
     expect(title).toHaveStyle({ color: '#ffffff' });
   });
 
@@ -540,6 +573,35 @@ describe('GhosttyPreview pane', () => {
     } finally {
       globalThis.ResizeObserver = original;
     }
+  });
+
+  // Some settings may only be read when another has a value, so once with nothing set and once with every marked one.
+  it.each([
+    ['nothing', {}],
+    ['every marked setting', {
+      'font-family': ['Menlo'], 'font-size': 14, theme: '/a/theme/file', background: '#123456', foreground: '#eeeeee',
+      'background-opacity': 0.5, 'selection-background': '#333333', 'selection-foreground': 'cell-foreground',
+      'cursor-color': '#ff0000', 'cursor-text': '#000000', 'cursor-style': 'block_hollow', 'cursor-style-blink': true,
+      palette: ['1=#ff0000', '100=#00ff00'],
+    }],
+  ])('reads only the settings the editor marks as shown in the preview, with %s set', async (_, config) => {
+    const read = new Set<string>();
+    const get = (target: Record<string, unknown>, key: string | symbol) => {
+      if (typeof key === 'string' && getOptionById(key)) read.add(key);
+      return Reflect.get(target, key);
+    };
+    mocks.watchConfig = (values) => new Proxy(values, {
+      get,
+      has: () => { throw new Error('This test only follows settings the preview reads by name.'); },
+      ownKeys: () => { throw new Error('This test only follows settings the preview reads by name.'); },
+    });
+    act(() => useConfigStore.setState({ config: new Proxy<Record<string, unknown>>(config, { get }) }));
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.terminalInstances[0]?.write).toHaveBeenCalled());
+
+    // Passed to the web engine, which doesn't draw it.
+    expect(read.delete('cursor-text')).toBe(true);
+    expect([...read].sort()).toEqual([...PREVIEWED_SETTING_IDS].sort());
   });
 
   it('offers no View config button when the caller gave no way to open it', async () => {

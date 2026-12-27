@@ -14,11 +14,13 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - The keybind action picker lists the search actions, `scroll_to_row`, `toggle_readonly`, `prompt_tab_title`, `set_tab_title` and `set_surface_title`. Imports no longer call them unverified.
+- Settings the preview can show are marked "In preview" in the editor, and any other setting says "Not in preview" once you change it.
+- The preview's sample text includes selected text, so the selection colors show without selecting any.
 
 ### Changed
 
 - The themes page and the preview load Ghostty's built-in themes from one file that Spectre serves itself, instead of fetching the list and each theme from GitHub. All 819 themes are there at once, so there is no "Load all themes" step, GitHub's rate limit can't break the page, and a search or filter covers every theme straight away. The page lists the themes of the Ghostty release Spectre targets, not ones added to the collection since.
-- The Content-Security-Policy no longer allows connections to `api.github.com` and `raw.githubusercontent.com`, because nothing uses them now.
+- The Content-Security-Policy allows only Spectre's own site. GitHub's hosts, the Vercel hosts, `blob:` scripts and workers, and `data:` fonts are gone, because nothing uses them now.
 
 ### Fixed
 
@@ -34,6 +36,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - A duration can't have a space between its number and unit (`5 s`). Saved and shared ones lose the space.
 - A number too large for Ghostty, which reads it as infinity, and a `mouse-scroll-multiplier` with separate values are reported as valid but not supported by Spectre, instead of invalid, in every form Ghostty reads.
 - `link` no longer suggests a value, because Ghostty can't read the option yet.
+- The preview's cursor blinks when `cursor-style-blink` isn't set, as Ghostty's does. It stays steady on a device that asks for reduced motion.
+- The title and size at the top of the preview are readable whatever the theme's colors. They were too faint in 340 of the 819 built-in themes, including most light ones.
 
 ### Security
 
