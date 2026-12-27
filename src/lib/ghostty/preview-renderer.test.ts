@@ -126,7 +126,7 @@ describe('drawPreview', () => {
   });
 
   it('puts every background under every glyph, so a glyph can reach into the next cell', () => {
-    const { drawn } = draw('\x1b[41ma\x1b[42mb');
+    const { drawn } = draw('\x1b[?25l\x1b[41ma\x1b[42mb');
     const order = drawn.map(({ call, color }) => `${call} ${color}`);
 
     expect(order.slice(1, 5)).toEqual(['rect #cc6666', 'rect #b5bd68', 'text #ffffff', 'text #ffffff']);
@@ -140,7 +140,7 @@ describe('drawPreview', () => {
   });
 
   it('draws blocks and lines as shapes that meet the next cell, not from the font', () => {
-    const { drawn } = draw('█▀▄▌▐─');
+    const { drawn } = draw('\x1b[?25l█▀▄▌▐─');
 
     expect(drawn.some(({ call }) => call === 'text')).toBe(false);
     expect(drawn.slice(1, 7).map(({ args }) => args)).toEqual([
@@ -154,20 +154,51 @@ describe('drawPreview', () => {
   });
 
   it.each([
-    ['block', [12, 0, 12, 26]],
-    ['bar', [11, 0, 1, 26]],
-    ['underline', [12, 23, 12, 1]],
-  ])('draws a %s cursor, and takes it away again to blink', (style, rect) => {
-    const { drawing, drawn } = draw('a', { 'cursor-style': style, 'cursor-color': '#ff0000' });
-    expect(drawn.at(-1)).toMatchObject({ call: 'rect', args: rect, color: '#ff0000' });
+    ['block', [[12, 0, 12, 26]]],
+    ['bar', [[11, 0, 1, 26]]],
+    ['underline', [[12, 23, 12, 1]]],
+    ['block_hollow', [[12, 0, 12, 1], [12, 25, 12, 1], [12, 1, 1, 24], [23, 1, 1, 24]]],
+  ])('draws a %s cursor, and takes it away again to blink', (style, rects) => {
+    const { drawing, drawn } = draw('a', { 'cursor-style': style, 'cursor-color': '#ff0000', 'cursor-opacity': 0.5 });
+    const cursor = () => drawn.filter(({ color }) => color === '#ff0000');
+    expect(cursor().map(({ args, alpha }) => ({ args, alpha }))).toEqual(rects.map((args) => ({ args, alpha: 0.5 })));
 
     drawn.length = 0;
     drawing!.paint(false);
     expect(drawn[0].args).toEqual([0, 0, 120, 78]);
-    expect(drawn.some(({ color }) => color === '#ff0000')).toBe(false);
+    expect(cursor()).toEqual([]);
 
     drawing!.paint(true);
-    expect(drawn.at(-1)).toMatchObject({ args: rect });
+    expect(cursor().map(({ args }) => args)).toEqual(rects);
+  });
+
+  it('draws a block cursor behind its text, which changes color with it, and other cursors in front', () => {
+    const order = (style: string, cursorShown: boolean) => {
+      const { drawing, drawn } = draw('\x1b[4ma\x1b[D', {
+        'cursor-style': style, 'cursor-color': '#ff0000', 'cursor-text': '#00ff00',
+      });
+      drawn.length = 0;
+      drawing!.paint(cursorShown);
+      return drawn.slice(1).map(({ call, color }) => `${call} ${color}`);
+    };
+
+    expect(order('block', true)).toEqual(['rect #ff0000', 'rect #00ff00', 'text #00ff00']);
+    expect(order('block', false)).toEqual(['rect #ffffff', 'text #ffffff']);
+    expect(order('bar', true)).toEqual(['rect #ffffff', 'text #ffffff', 'rect #ff0000']);
+  });
+
+  it('covers both halves of a wide character with the cursor', () => {
+    const { drawn } = draw('水\x1b[2D', { 'cursor-color': '#ff0000' });
+
+    expect(drawn.find(({ color }) => color === '#ff0000')?.args).toEqual([0, 0, 24, 26]);
+  });
+
+  it('fades the window by background-opacity, and cells with a background of their own only when asked', () => {
+    const fills = (config: Record<string, unknown>) =>
+      draw('\x1b[41ma', { 'background-opacity': 0.5, ...config }).drawn.slice(0, 2).map(({ color, alpha }) => [color, alpha]);
+
+    expect(fills({})).toEqual([['#1e2125', 1], ['#cc6666', 1]]);
+    expect(fills({ 'background-opacity-cells': true })).toEqual([['#1e2125', 1], ['#cc6666', 0.5]]);
   });
 
   it('says so when the browser has no canvas to draw on', () => {

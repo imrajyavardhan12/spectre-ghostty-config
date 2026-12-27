@@ -261,11 +261,7 @@ describe('GhosttyPreview lifecycle', () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
-    expect(mocks.drawings[0].options.theme).toMatchObject({
-      background: '#282c34',
-      foreground: '#ffffff',
-      red: '#cc6666',
-    });
+    expect(mocks.drawings[0].options.colors).toMatchObject({ background: '#282c34', foreground: '#ffffff' });
     expect(screen.getByText(/^Ghostty Preview/).closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
   });
 
@@ -301,15 +297,13 @@ describe('GhosttyPreview lifecycle', () => {
     const previewWindow = screen
       .getByText(/^Ghostty Preview/)
       .closest('.rounded-xl');
-    // Halfway between #123456 and the page behind it, in the window and in the terminal.
+    // Halfway between #123456 and the page behind it.
     expect(previewWindow).toHaveStyle({ backgroundColor: '#132536' });
     expect((previewWindow as HTMLElement).style.opacity).toBe('');
-    expect(mocks.drawings[0].options.theme).toMatchObject({
-      background: '#132536',
-      foreground: '#ffffff',
+    // The drawing gets both, as inverse text keeps the full color.
+    expect(mocks.drawings[0].options.colors).toMatchObject({
+      background: '#123456', backgroundOpacity: 0.5, foreground: '#ffffff',
     });
-    // Inverse text keeps the full background color.
-    expect(mocks.drawings[0].text).toContain('\x1b[38;2;18;52;86;48;2;255;255;255mInverse');
   });
 
   it('paints the preview window with the color forms of Ghostty 1.4 as CSS can read them', async () => {
@@ -435,7 +429,7 @@ describe('GhosttyPreview pane', () => {
       const { unmount } = render(<GhosttyPreview />);
       resize();
       await waitFor(() => expect(lastDrawing()?.box).toEqual(size));
-      expect(lastDrawing().text).toContain('--color=auto');
+      expect(lastDrawing().text).toContain('Search match');
 
       // The pane narrows, as when a phone rotates.
       size = { width: 300, height: 500 };
@@ -481,8 +475,6 @@ describe('GhosttyPreview pane', () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
-    // Read with the other colors, but the sample's cursor has no text under it to draw.
-    expect(read.delete('cursor-text')).toBe(true);
     expect([...read].sort()).toEqual([...PREVIEWED_SETTING_IDS].sort());
   });
 

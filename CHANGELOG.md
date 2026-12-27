@@ -11,12 +11,19 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Added
+
+- The preview shows 12 more settings: `cursor-text`, `cursor-opacity`, `bold-color`, `faint-opacity`, `minimum-contrast`, `background-opacity-cells`, the four search colors, `palette-generate` and `palette-harmonious`. It also shows colors 16 to 255 of `palette`, and the hollow block cursor.
+- The preview's sample has the extended palette, search matches, text on a background color, and text under the cursor.
+
 ### Changed
 
 - Spectre draws the preview's terminal itself. Ghostty's engine still works out every character and color. Rows are sized the way Ghostty sizes them, blocks and lines join up without gaps, and an edit shows at once instead of after a pause. When the sample doesn't fit, it leaves lines out, the palette last, instead of scrolling. Text in the preview can no longer be selected, which used to replace what was on the clipboard.
 
 ### Fixed
 
+- `cell-foreground` and `cell-background` take the colors of each cell in the preview, not the window's.
+- The palette editor shows Ghostty's own colors where none is set. It showed another palette, with `#cc0000` as red instead of `#cc6666`.
 - The preview draws with JetBrains Mono, Ghostty's own font, when no font is set, and falls back to it for a font that isn't installed. It used the browser's default monospace font, often Courier.
 
 ## [0.8.0] - 2026-12-27

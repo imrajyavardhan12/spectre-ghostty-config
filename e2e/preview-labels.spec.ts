@@ -13,8 +13,27 @@ const SAMPLES: Record<string, unknown> = {
   "selection-background": "#ff0000",
   "selection-foreground": "#ff0000",
   "cursor-color": "#ff0000",
+  "cursor-text": "#ff0000",
+  "cursor-opacity": 0.3,
   "cursor-style": "bar",
-  palette: ["1=#00ff00"],
+  "bold-color": "#ff0000",
+  "faint-opacity": 1,
+  "minimum-contrast": 21,
+  "background-opacity-cells": true,
+  "search-foreground": "#ff0000",
+  "search-background": "#ff0000",
+  "search-selected-foreground": "#ff0000",
+  "search-selected-background": "#ff0000",
+  palette: ["200=#00ff00"],
+  "palette-generate": true,
+  "palette-harmonious": true,
+};
+
+// What else has to be set for some of them to do anything, in Ghostty too.
+const NEEDS: Record<string, Record<string, unknown>> = {
+  "background-opacity-cells": { "background-opacity": 0.5 },
+  "palette-generate": { palette: ["1=#cc6666"] },
+  "palette-harmonious": { palette: ["1=#cc6666"], "palette-generate": true, background: "#ffffff", foreground: "#000000" },
 };
 
 interface Preview {
@@ -64,12 +83,11 @@ test("every setting marked as shown changes what the preview draws", async ({ br
   for (let start = 0; start < samples.length; start += 4) {
     await Promise.all(
       samples.slice(start, start + 4).map(async ([id, value]) => {
-        expect(await pixels({ [id]: value }), `${id} changes the preview`).not.toBe(untouched);
+        const without = id in NEEDS ? await pixels(NEEDS[id]) : untouched;
+        expect(await pixels({ ...NEEDS[id], [id]: value }), `${id} changes the preview`).not.toBe(without);
       })
     );
   }
-  // Read by the preview, but not marked: the sample's cursor has no text under it. Mark it once this fails.
-  expect(await pixels({ "cursor-text": "#ff0000" }), "cursor-text").toBe(untouched);
 });
 
 test("draws with Ghostty's own font unless another one is set", async ({ browser }) => {

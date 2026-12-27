@@ -19,17 +19,17 @@ describe('SettingWrapper preview labels', () => {
   });
 
   it('says a setting is not in the preview once it is configured, and not before', () => {
-    const { unmount } = renderSetting('cursor-opacity', false);
+    const { unmount } = renderSetting('scrollback-limit-bytes', false);
     expect(screen.queryByText(/in preview/i)).toBeNull();
     unmount();
 
-    renderSetting('cursor-opacity', true);
+    renderSetting('scrollback-limit-bytes', true);
     expect(screen.getByText('Not in preview')).toBeInTheDocument();
   });
 
   it('says how much of a setting the preview shows', () => {
-    renderSetting('palette', false);
-    expect(screen.getByText(/What it does\. The preview uses colors 0 to 15\./)).toBeInTheDocument();
+    renderSetting('palette-generate', false);
+    expect(screen.getByText(/What it does\. It needs a theme or a palette color to start from\./)).toBeInTheDocument();
   });
 
   it('knows every setting it marks', () => {

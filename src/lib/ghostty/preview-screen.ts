@@ -1,20 +1,25 @@
-import type { Ghostty, GhosttyCell, ITheme } from "ghostty-web";
+import type { Ghostty, GhosttyCell } from "ghostty-web";
+import { XTERM_COLORS } from "./preview-colors";
 
-/** One character on the screen, with the colors Ghostty's engine resolved for it, as #rrggbb. */
+/** One character on the screen, with its style. Which colors that means is up to `preview-colors.ts`. */
 export interface ScreenCell {
   x: number;
   y: number;
   /** How many columns it covers: 2 for wide characters. */
   width: number;
-  /** Empty when there is nothing to draw but a background. */
+  /** Empty when there is no character to draw. */
   text: string;
-  foreground: string;
-  background: string;
+  /** Numbers in the palette, or null for the window's color. */
+  foreground: number | null;
+  background: number | null;
   bold: boolean;
   italic: boolean;
   faint: boolean;
   underline: boolean;
   strikethrough: boolean;
+  inverse: boolean;
+  /** Marked as if selected, or found by a search. */
+  highlight: "selection" | "search" | "search-selected" | null;
 }
 
 export interface Screen {
@@ -33,41 +38,47 @@ const INVERSE = 16;
 const INVISIBLE = 32;
 const FAINT = 128;
 
-const toHex = (...channels: number[]) => `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
-const toNumber = (color: string | undefined) => (color ? parseInt(color.slice(1), 16) : undefined);
+// The engine only tells the final color of a cell, not that it is "color 1" or "the window's text color", and
+// settings such as `bold-color` depend on that. So it gets made-up colors that say so. None may be 0, which it takes
+// for "not set", or one of the xterm colors, which it uses from 16 up.
+const FOREGROUND_MARK = 0x010001;
+const BACKGROUND_MARK = 0x010002;
+const ANSI_MARK = 0x010100;
+const HIGHLIGHT_MARKS = { selection: 0x010201, search: 0x010202, "search-selected": 0x010203 } as const;
 
-function toEngineColors(theme: ITheme) {
-  const palette = [
-    theme.black, theme.red, theme.green, theme.yellow, theme.blue, theme.magenta, theme.cyan, theme.white,
-    theme.brightBlack, theme.brightRed, theme.brightGreen, theme.brightYellow,
-    theme.brightBlue, theme.brightMagenta, theme.brightCyan, theme.brightWhite,
-  ];
-  return {
-    fgColor: toNumber(theme.foreground),
-    bgColor: toNumber(theme.background),
-    cursorColor: toNumber(theme.cursor),
-    // The engine reads 0 as "not set".
-    palette: palette.map((color) => toNumber(color) ?? 0),
-  };
+const PALETTE_INDEXES = new Map([
+  ...Array.from({ length: 16 }, (_, index): [number, number] => [ANSI_MARK + index, index]),
+  ...XTERM_COLORS.map((color, index): [number, number] => [parseInt(color.slice(1), 16), index + 16]),
+]);
+const HIGHLIGHTS = new Map(
+  Object.entries(HIGHLIGHT_MARKS).map(([name, mark]) => [mark as number, name as keyof typeof HIGHLIGHT_MARKS])
+);
+
+/** The escape code that marks the text after it as highlighted, until the next reset. */
+export function highlight(name: keyof typeof HIGHLIGHT_MARKS): string {
+  const mark = HIGHLIGHT_MARKS[name];
+  return `\x1b[48;2;${mark >> 16};${(mark >> 8) & 0xff};${mark & 0xff}m`;
 }
 
 function readCell(cell: GhosttyCell, x: number, y: number, readGrapheme: () => string): ScreenCell {
   const has = (flag: number) => (cell.flags & flag) !== 0;
-  const colors = [toHex(cell.fg_r, cell.fg_g, cell.fg_b), toHex(cell.bg_r, cell.bg_g, cell.bg_b)];
-  const [foreground, background] = has(INVERSE) ? colors.reverse() : colors;
+  const background = (cell.bg_r << 16) | (cell.bg_g << 8) | cell.bg_b;
   const isBlank = cell.codepoint <= 32 || has(INVISIBLE);
   return {
     x,
     y,
     width: cell.width,
     text: isBlank ? "" : cell.grapheme_len > 0 ? readGrapheme() : String.fromCodePoint(cell.codepoint),
-    foreground,
-    background,
+    // The sample never writes any other color, which would come out as the window's.
+    foreground: PALETTE_INDEXES.get((cell.fg_r << 16) | (cell.fg_g << 8) | cell.fg_b) ?? null,
+    background: PALETTE_INDEXES.get(background) ?? null,
     bold: has(BOLD),
     italic: has(ITALIC),
     faint: has(FAINT),
     underline: has(UNDERLINE),
     strikethrough: has(STRIKETHROUGH),
+    inverse: has(INVERSE),
+    highlight: HIGHLIGHTS.get(background) ?? null,
   };
 }
 
@@ -77,8 +88,13 @@ function readCell(cell: GhosttyCell, x: number, y: number, readGrapheme: () => s
  * Each call uses a terminal of its own. The text never changes by itself, so there is nothing to keep, and
  * ghostty-web 0.4.0 can leave old text on screen when a terminal is resized.
  */
-export function readScreen(ghostty: Ghostty, text: string, cols: number, rows: number, theme: ITheme): Screen {
-  const terminal = ghostty.createTerminal(cols, rows, { scrollbackLimit: 0, ...toEngineColors(theme) });
+export function readScreen(ghostty: Ghostty, text: string, cols: number, rows: number): Screen {
+  const terminal = ghostty.createTerminal(cols, rows, {
+    scrollbackLimit: 0,
+    fgColor: FOREGROUND_MARK,
+    bgColor: BACKGROUND_MARK,
+    palette: Array.from({ length: 16 }, (_, index) => ANSI_MARK + index),
+  });
   try {
     // A new terminal can start with what a freed one left in memory, so reset it before writing.
     terminal.write("\x1bc");
@@ -93,8 +109,8 @@ export function readScreen(ghostty: Ghostty, text: string, cols: number, rows: n
         // Width 0 is the second half of a wide character.
         if (cell.width === 0) continue;
         const read = readCell(cell, x, y, () => terminal.getGraphemeString(y, x));
-        const isEmpty = !read.text && !read.underline && !read.strikethrough && read.background === theme.background;
-        if (!isEmpty) cells.push(read);
+        const hasFill = read.background !== null || read.inverse || read.highlight !== null;
+        if (read.text || read.underline || read.strikethrough || hasFill) cells.push(read);
       }
     }
     const cursor = terminal.getCursor();

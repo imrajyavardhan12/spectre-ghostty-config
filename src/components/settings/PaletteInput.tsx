@@ -11,21 +11,13 @@ import {
 import { SettingWrapper } from "./SettingWrapper";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
 import { PaletteOption } from "@/lib/schema/types";
+import { DEFAULT_ANSI_COLORS } from "@/lib/ghostty/preview-colors";
 import { getPaletteColor, normalizePaletteEntries, setPaletteColor } from "@/lib/utils/palette";
 import { toCssColor, toPickerColor } from "@/lib/utils/ghostty-color";
 
 interface PaletteInputProps {
   option: PaletteOption;
 }
-
-const DEFAULT_PALETTE = [
-  // Normal colors (0-7)
-  "#000000", "#cc0000", "#4e9a06", "#c4a000",
-  "#3465a4", "#75507b", "#06989a", "#d3d7cf",
-  // Bright colors (8-15)
-  "#555753", "#ef2929", "#8ae234", "#fce94f",
-  "#729fcf", "#ad7fa8", "#34e2e2", "#eeeeec",
-];
 
 const COLOR_NAMES = [
   "Black", "Red", "Green", "Yellow",
@@ -42,7 +34,7 @@ export function PaletteInput({ option }: PaletteInputProps) {
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
 
   const getColor = (index: number): string => {
-    return getPaletteColor(value, index) || DEFAULT_PALETTE[index] || "#000000";
+    return getPaletteColor(value, index) || DEFAULT_ANSI_COLORS[index];
   };
 
   const setColor = (index: number, color: string) => {

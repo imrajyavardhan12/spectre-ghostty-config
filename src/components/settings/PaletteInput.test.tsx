@@ -23,4 +23,13 @@ describe('PaletteInput', () => {
 
     expect(swatches).toEqual(expect.arrayContaining(['rgb(255, 0, 0)', 'rgb(0, 255, 0)', 'rgb(171, 205, 239)', 'rgb(47, 79, 79)']));
   });
+
+  it("shows Ghostty's own colors where none is set", () => {
+    const { container } = render(<PaletteInput option={option} />);
+    const swatches = [...container.querySelectorAll('button')].map((button) => button.style.backgroundColor);
+
+    expect(swatches).toHaveLength(16);
+    expect(swatches.slice(0, 3)).toEqual(['rgb(29, 31, 33)', 'rgb(204, 102, 102)', 'rgb(181, 189, 104)']);
+    expect(swatches[15]).toBe('rgb(234, 234, 234)');
+  });
 });
