@@ -193,10 +193,27 @@ describe('GhosttyPreview lifecycle', () => {
       foreground: '#ffffff',
       red: '#cc6666',
     });
+    expect(screen.getByText(/^Ghostty Preview/).closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+  });
+
+  // The macOS title is softer than the Linux one: white at 60% over the background, against plain white.
+  it.each([
+    ['MacIntel', '#a9abae'],
+    ['Linux x86_64', '#ffffff'],
+  ])('draws a readable title on %s', (platform, color) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    // jsdom names the machine the tests run on here.
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
+    render(<GhosttyPreview />);
     const title = screen.getByText(/^Ghostty Preview/);
-    expect(title.closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
-    // White at 60% over that background.
-    expect(title).toHaveStyle({ color: '#a9abae' });
+    expect(title).toHaveStyle({ color });
+
+    // The C64 theme's own colors are too close to each other for small text.
+    act(() => {
+      useConfigStore.getState().setValue('background', '#40318d');
+      useConfigStore.getState().setValue('foreground', '#7869c4');
+    });
+    expect(title).toHaveStyle({ color: '#ffffff' });
   });
 
   it('fades only the background with background-opacity, not the text', async () => {

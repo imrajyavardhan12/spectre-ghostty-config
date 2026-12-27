@@ -119,10 +119,10 @@ describe('config mapper', () => {
       expect(resolveTitleColor('#101010', '#202020', 0.6)).toBe('#ffffff');
     });
 
-    it('is readable in every built-in theme', () => {
+    it.each([0.6, 1])('is readable in every built-in theme at strength %d', (strength) => {
       const faint = catalog.themes.filter(
         ({ background, foreground }) =>
-          contrastRatio(resolveTitleColor(background, foreground, 0.6), background) < 4.5
+          contrastRatio(resolveTitleColor(background, foreground, strength), background) < 4.5
       );
       expect(faint.map(({ name }) => name)).toEqual([]);
     });
