@@ -23,9 +23,8 @@ describe("buildCsp", () => {
     expect(scriptSrc).toContain("https://*.vercel.com");
     expect(scriptSrc).toContain("blob:");
 
-    const connectSrc = parsed["connect-src"].join(" ");
-    expect(connectSrc).toContain("https://api.github.com");
-    expect(connectSrc).toContain("https://raw.githubusercontent.com");
+    // Only analytics leaves our origin: the themes are served with the app.
+    expect(parsed["connect-src"]).toEqual(["'self'", "https://*.vercel-insights.com", "https://*.vercel.com"]);
 
     const imgSrc = parsed["img-src"].join(" ");
     expect(imgSrc).toContain("data:");

@@ -58,13 +58,17 @@ export function isCompactDemoWidth(cols: number): boolean {
   return cols < WIDE_DEMO_COLS;
 }
 
+// A theme name comes from the config, so it may hold escape codes, which the terminal would run.
+const CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f]/g;
+
 export function generateDemoContent(
-  themeName?: string | null,
+  theme?: string | null,
   os?: string,
   cols?: number,
   colors?: WindowColors
 ): string {
   const lines: string[] = [];
+  const themeName = theme?.replace(CONTROL_CHARACTERS, "");
   const osLabel = os === "linux" ? "Linux" : os === "windows" ? "Windows" : "macOS";
 
   if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, colors);

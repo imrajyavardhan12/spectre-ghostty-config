@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { mergePreviewTheme, resolvePreviewThemeName } from "@/lib/ghostty/preview-theme";
+import {
+  getPreviewThemeNotice,
+  mergePreviewTheme,
+  resolvePreviewThemeName,
+  type PreviewThemeStatus,
+} from "@/lib/ghostty/preview-theme";
 import { mapConfigToTheme } from "@/lib/ghostty/config-mapper";
 
 describe("resolvePreviewThemeName", () => {
@@ -17,11 +22,42 @@ describe("resolvePreviewThemeName", () => {
     );
   });
 
+  it("reads a pair with quoted names, as Ghostty does", () => {
+    expect(resolvePreviewThemeName('light:"Dracula",dark:"Nord"', false)).toBe("Dracula");
+    expect(resolvePreviewThemeName('light:"Dracula",dark:"Nord"', true)).toBe("Nord");
+  });
+
+  it("returns null for a pair Ghostty rejects", () => {
+    for (const value of ["light:Nord", "light:Nord,dark:Dracula,dim:Nord", "light=Nord,dark=Dracula"]) {
+      expect(resolvePreviewThemeName(value, false), value).toBeNull();
+    }
+  });
+
+  it("is empty when no theme is named, which is not a file on disk", () => {
+    for (const value of ["", "   ", undefined, 42, "light:,dark:Nord"]) {
+      expect(resolvePreviewThemeName(value, false), String(value)).toBe("");
+    }
+  });
+
   it("returns null for values the browser can't load", () => {
-    for (const value of ["", "   ", undefined, 42, "/Users/me/themes/mine", "~/themes/mine", "C:\\themes\\mine"]) {
+    for (const value of ["/Users/me/themes/mine", "~/themes/mine", "C:\\themes\\mine"]) {
       expect(resolvePreviewThemeName(value, true), String(value)).toBeNull();
     }
-    expect(resolvePreviewThemeName("light:Rose Pine Dawn", true)).toBeNull();
+  });
+});
+
+describe("getPreviewThemeNotice", () => {
+  const notice = (status: PreviewThemeStatus) => getPreviewThemeNotice({ status, themeName: "Dracula", themeConfig: null });
+
+  it("says why a theme isn't shown, or that its name needs another case", () => {
+    expect(notice("unknown")).toMatch(/"Dracula", because it isn't one of Ghostty's built-in themes/);
+    expect(notice("failed")).toMatch(/"Dracula" couldn't be loaded/);
+    expect(notice("unreadable")).toMatch(/files on disk/);
+    expect(notice("other-case")).toMatch(/built-in "Dracula"\. On Linux, .* match exactly, unless you have a theme file of your own/);
+  });
+
+  it("says nothing otherwise", () => {
+    expect([notice("none"), notice("loading"), notice("ready")]).toEqual([null, null, null]);
   });
 });
 

@@ -802,17 +802,6 @@ test("the preview never takes keyboard focus while a user edits settings", async
 test("the preview renders built-in themes, following the system appearance for light/dark pairs", async ({
   page,
 }) => {
-  const themes: Record<string, string> = {
-    TokyoNight: "background = #1a1b26\nforeground = #c0caf5\npalette = 1=#f7768e",
-    "Rose Pine Dawn": "background = #faf4ed\nforeground = #575279",
-    "Rose Pine": "background = #191724\nforeground = #e0def4",
-  };
-  await page.route("https://raw.githubusercontent.com/mbadolato/iTerm2-Color-Schemes/**", (route) => {
-    const name = decodeURIComponent(route.request().url().split("/").pop()!);
-    return themes[name]
-      ? route.fulfill({ status: 200, contentType: "text/plain", body: themes[name] })
-      : route.fulfill({ status: 404, body: "" });
-  });
   await page.emulateMedia({ colorScheme: "light" });
   await page.goto("/editor");
 
@@ -838,6 +827,28 @@ test("the preview renders built-in themes, following the system appearance for l
   await pane.getByRole("tab", { name: /^Config/ }).click();
   await expect(pane.locator("pre")).toContainText('theme = "light:Rose Pine Dawn,dark:Rose Pine"');
   await expect(pane.locator("pre")).not.toContainText("background =");
+});
+
+test("a user can find any built-in theme and preview it without a request to another site", async ({
+  page,
+  baseURL,
+}) => {
+  const requests: string[] = [];
+  page.on("request", (request) => requests.push(request.url()));
+
+  await page.goto("/themes");
+  await page.getByRole("button", { name: "Light", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search themes" }).fill("solarized");
+  await page.getByRole("button", { name: "Apply iTerm2 Solarized Light theme" }).click();
+
+  const bar = page.getByRole("status").filter({ hasText: "iTerm2 Solarized Light applied" });
+  await bar.getByRole("button", { name: "Preview" }).click();
+  await expect(page.getByRole("dialog").locator("canvas")).toBeVisible({ timeout: 15_000 });
+
+  expect(requests.filter((url) => url.endsWith("/ghostty-themes.json"))).toHaveLength(1);
+  const isRemote = (url: string) => /^https?:/.test(url) && new URL(url).origin !== new URL(baseURL!).origin;
+  // `next dev` loads Vercel's debug scripts from their own site; a build serves them itself.
+  expect(requests.filter((url) => isRemote(url) && !url.startsWith("https://va.vercel-scripts.com/"))).toEqual([]);
 });
 
 test("a phone user can open presets from the category bar", async ({ page }) => {

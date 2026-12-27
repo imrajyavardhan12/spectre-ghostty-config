@@ -48,10 +48,9 @@
  *     - `next/font/google` self-hosts Inter at build time, so Google
  *       Fonts domains are NOT required.
  *     - `data:` is needed for inlined icon fonts.
- *   - connect-src 'self' https://api.github.com https://raw.githubusercontent.com
- *     https://*.vercel-insights.com:
- *     - The themes feature fetches the iTerm2-Color-Schemes repository
- *       over the GitHub API and raw content hosts.
+ *   - connect-src 'self' https://*.vercel-insights.com https://*.vercel.com:
+ *     - Vercel Analytics + Speed Insights. Everything else, the theme catalog
+ *       and the WASM module included, comes from our own origin.
  *   - worker-src 'self' blob::
  *     - The libghostty WASM terminal spawns a Web Worker that uses
  *       blob: URLs for its helpers.
@@ -82,8 +81,6 @@ export function buildCsp(isDev: boolean): string {
     "font-src": ["'self'", "data:"],
     "connect-src": [
       "'self'",
-      "https://api.github.com",
-      "https://raw.githubusercontent.com",
       "https://*.vercel-insights.com",
       "https://*.vercel.com",
     ],

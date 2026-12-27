@@ -1,32 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import type { ConfigValues } from "@/lib/schema/types";
-import { fetchTheme, themeToConfig } from "@/lib/utils/themes";
-import { resolvePreviewThemeName } from "@/lib/ghostty/preview-theme";
-
-export type PreviewThemeStatus = "none" | "loading" | "ready" | "unavailable";
-
-export interface PreviewTheme {
-  /** Theme colors as config values, to layer under the user's own colors. */
-  themeConfig: ConfigValues | null;
-  /** The theme name being previewed (the side of a light/dark pair in use). */
-  themeName: string | null;
-  status: PreviewThemeStatus;
-}
-
-// One request per theme name for the page's lifetime; failures can be retried.
-const themeConfigCache = new Map<string, Promise<ConfigValues>>();
-
-function loadThemeConfig(name: string): Promise<ConfigValues> {
-  let pending = themeConfigCache.get(name);
-  if (!pending) {
-    pending = fetchTheme(name).then(themeToConfig);
-    pending.catch(() => themeConfigCache.delete(name));
-    themeConfigCache.set(name, pending);
-  }
-  return pending;
-}
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
+import type { ThemeCatalogEntry } from "@/lib/utils/theme-catalog";
+import { findTheme, loadThemes, themeToConfig } from "@/lib/utils/themes";
+import { resolvePreviewThemeName, type PreviewTheme } from "@/lib/ghostty/preview-theme";
 
 const DARK_QUERY = "(prefers-color-scheme: dark)";
 
@@ -47,26 +24,27 @@ export function usePreviewTheme(themeValue: unknown): PreviewTheme {
     () => true
   );
   const name = resolvePreviewThemeName(themeValue, prefersDark);
-  const [loaded, setLoaded] = useState<{ name: string; config: ConfigValues | null } | null>(null);
+  const [themes, setThemes] = useState<ThemeCatalogEntry[] | null>(null);
+  // Only the theme that was waiting when loading failed: choosing another one tries again.
+  const [failedName, setFailedName] = useState<string | null>(null);
 
   useEffect(() => {
     if (!name) return;
     let cancelled = false;
-    loadThemeConfig(name).then(
-      (config) => !cancelled && setLoaded({ name, config }),
-      () => !cancelled && setLoaded({ name, config: null })
+    loadThemes().then(
+      (loaded) => !cancelled && setThemes(loaded),
+      () => !cancelled && setFailedName(name)
     );
     return () => {
       cancelled = true;
     };
   }, [name]);
 
-  if (!name) {
-    const hasValue = typeof themeValue === "string" && themeValue.trim() !== "";
-    return { themeConfig: null, themeName: null, status: hasValue ? "unavailable" : "none" };
-  }
-  if (!loaded || loaded.name !== name) return { themeConfig: null, themeName: name, status: "loading" };
-  return loaded.config
-    ? { themeConfig: loaded.config, themeName: name, status: "ready" }
-    : { themeConfig: null, themeName: name, status: "unavailable" };
+  const theme = useMemo(() => (themes && name ? findTheme(themes, name) : undefined), [themes, name]);
+  const themeConfig = useMemo(() => (theme ? themeToConfig(theme) : null), [theme]);
+
+  if (!name) return { themeConfig, themeName: null, status: name === null ? "unreadable" : "none" };
+  if (theme) return { themeConfig, themeName: theme.name, status: theme.name === name ? "ready" : "other-case" };
+  if (themes) return { themeConfig, themeName: name, status: "unknown" };
+  return { themeConfig, themeName: name, status: failedName === name ? "failed" : "loading" };
 }

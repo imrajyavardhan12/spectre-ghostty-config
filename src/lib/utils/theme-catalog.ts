@@ -5,9 +5,7 @@ import { containsUnsafeValueCharacters } from "@/lib/security/config-value-safet
 
 export type ThemeAppearance = "dark" | "light";
 
-export interface ThemeCatalogEntry {
-  name: string;
-  appearance: ThemeAppearance;
+export interface ThemeColors {
   background: string;
   foreground: string;
   cursorColor?: string;
@@ -16,6 +14,11 @@ export interface ThemeCatalogEntry {
   selectionForeground?: string;
   /** 16 ANSI color slots (#rrggbb or "" when omitted by the theme). */
   palette: string[];
+}
+
+export interface ThemeCatalogEntry extends ThemeColors {
+  name: string;
+  appearance: ThemeAppearance;
   /** Ghostty release that introduced this theme when newer than the previous release. */
   addedIn?: string;
 }

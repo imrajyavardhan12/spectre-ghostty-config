@@ -1,28 +1,52 @@
 import type { ConfigValues } from "@/lib/schema/types";
+import { readThemeValue } from "@/lib/utils/theme-value";
 
 /**
- * The theme name Ghostty would load for a `theme` value, or null when the
- * preview can't resolve one. Handles `light:A,dark:B` pairs (either order,
- * whitespace trimmed) by picking the side for the current appearance.
- * Paths to theme files can't be read from the browser, so they return null.
+ * The theme name Ghostty would load for a `theme` value: empty when it names
+ * none, null when the preview can't read it, as with a path to a theme file. A
+ * `light:A,dark:B` pair gives the side for the current appearance.
  */
 export function resolvePreviewThemeName(value: unknown, prefersDark: boolean): string | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
+  if (typeof value !== "string") return "";
+  const name = readThemeValue(value)?.[prefersDark ? "dark" : "light"] ?? null;
+  return name !== null && /^[/~]|\\/.test(name) ? null : name;
+}
 
-  let name = trimmed;
-  if (/(^|,)\s*(light|dark)\s*:/.test(trimmed)) {
-    const sides = new Map<string, string>();
-    for (const part of trimmed.split(",")) {
-      const match = /^\s*(light|dark)\s*:(.*)$/.exec(part);
-      if (match) sides.set(match[1], match[2].trim());
-    }
-    name = sides.get(prefersDark ? "dark" : "light") ?? "";
+export type PreviewThemeStatus =
+  | "none"
+  | "loading"
+  | "ready"
+  /** Shown, but Ghostty only finds it where file names ignore case. */
+  | "other-case"
+  /** A theme file on disk. */
+  | "unreadable"
+  /** A name Ghostty doesn't bundle. */
+  | "unknown"
+  /** The themes didn't load. */
+  | "failed";
+
+export interface PreviewTheme {
+  /** Theme colors as config values, to layer under the user's own colors. */
+  themeConfig: ConfigValues | null;
+  /** The theme being previewed (the side of a light/dark pair in use), by its built-in name when it has one. */
+  themeName: string | null;
+  status: PreviewThemeStatus;
+}
+
+/** What the preview says about the theme that is set, or null when it shows it and all is well. */
+export function getPreviewThemeNotice({ status, themeName }: PreviewTheme): string | null {
+  switch (status) {
+    case "other-case":
+      return `Showing Ghostty's built-in "${themeName}". On Linux, the name has to match exactly, unless you have a theme file of your own with this one.`;
+    case "unreadable":
+      return "Theme files on disk can't be previewed in the browser. Showing your other colors.";
+    case "unknown":
+      return `The preview can't show "${themeName}", because it isn't one of Ghostty's built-in themes. Showing your other colors.`;
+    case "failed":
+      return `Theme "${themeName}" couldn't be loaded for the preview. Showing your other colors.`;
+    default:
+      return null;
   }
-
-  if (!name || name.startsWith("/") || name.startsWith("~") || name.includes("\\")) return null;
-  return name;
 }
 
 /**

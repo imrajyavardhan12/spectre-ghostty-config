@@ -123,9 +123,11 @@ function askGhostty() {
   const lines = [...types].flatMap(([id, type]) => samples.get(type)!.map((value) => ({ type, value, text: `${id} = ${value}` })));
   // Ghostty must reject the first and last line, or its output wasn't read right and every answer is worthless.
   const canary = "spectre-canary = 1";
+  // Ghostty leaves the line numbers out of its errors once it loads a theme. The last theme counts, so name a missing one.
+  const missingTheme = "theme = spectre-canary";
   const directory = mkdtempSync(join(realpathSync(tmpdir()), "spectre-verdicts-"));
   const file = join(directory, "samples.ghostty");
-  writeFileSync(file, [canary, ...lines.map((line) => line.text), canary, ""].join("\n"));
+  writeFileSync(file, [canary, ...lines.map((line) => line.text), canary, missingTheme, ""].join("\n"));
   const run = spawnSync(GHOSTTY, ["+validate-config", `--config-file=${file}`], { encoding: "utf8", maxBuffer: 1 << 26 });
   rmSync(directory, { recursive: true });
   if (run.error) throw run.error;

@@ -12,7 +12,7 @@ import {
   resolveWindowColors,
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
-import { mergePreviewTheme } from "@/lib/ghostty/preview-theme";
+import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
 import { detectClientOS, type ClientOS } from "@/lib/platform";
@@ -54,6 +54,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     () => mergePreviewTheme(storeConfig, previewTheme.themeConfig),
     [storeConfig, previewTheme.themeConfig]
   );
+  const themeNotice = getPreviewThemeNotice(previewTheme);
   // Label shown in the demo: a theme applied from the browser, else `theme`.
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
   const previewSignature = useMemo(
@@ -343,17 +344,6 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
           className="relative min-h-0 flex-1"
           style={{ backgroundColor: background }}
         >
-          {loadingState === "ready" && previewTheme.status === "unavailable" && (
-            <p
-              role="status"
-              className="absolute inset-x-3 bottom-2 z-10 text-[11px] opacity-70"
-              style={{ color: foreground }}
-            >
-              {previewTheme.themeName
-                ? `Theme "${previewTheme.themeName}" couldn't be loaded for the preview; showing your other colors.`
-                : "Theme files on disk can't be previewed in the browser; showing your other colors."}
-            </p>
-          )}
           {loadingState === "loading" && (
             <div
               role="status"
@@ -420,6 +410,16 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
             style={{ padding: "8px" }}
           />
         </div>
+
+        {loadingState === "ready" && themeNotice && (
+          <p
+            role="status"
+            // Spectre's own colors: a theme's may be too close to each other to read small text in.
+            className="shrink-0 border-t border-border bg-card px-3 py-2 text-[11px] text-muted-foreground"
+          >
+            {themeNotice}
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-2 text-xs text-muted-foreground">

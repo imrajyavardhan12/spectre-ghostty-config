@@ -52,6 +52,12 @@ describe("generateDemoContent", () => {
     }
   });
 
+  it.each([36, 60])("keeps control characters in a theme name from the terminal at %i columns", (cols) => {
+    // A quoted name in a shared config can hold any character, as an escape such as \\x1b.
+    const content = generateDemoContent("\x1b[31mA\x9b2J\x07\nB", "macos", cols);
+    expect(content).toBe(generateDemoContent("[31mA2JB", "macos", cols));
+  });
+
   it("keeps the same sample in the compact layout", () => {
     const text = visibleLines(generateDemoContent("Nord", "linux", 36)).join("\n");
 
