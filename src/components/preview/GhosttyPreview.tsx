@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { Ghostty } from "ghostty-web";
 import { Loader2, MonitorX, RefreshCw, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfigStore } from "@/lib/store/config-store";
@@ -12,43 +13,38 @@ import {
   resolveTitleColor,
   resolveWindowColors,
 } from "@/lib/ghostty/config-mapper";
-import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
+import { generateDemoContent } from "@/lib/ghostty/demo-content";
 import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
+import { drawPreview } from "@/lib/ghostty/preview-renderer";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
 import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
 import { detectClientOS, type ClientOS } from "@/lib/platform";
-import type { ITerminalAddon, Terminal as GhosttyTerminal } from "ghostty-web";
 
 interface GhosttyPreviewProps {
   /** Offered beside Retry when the preview can't start, so the config is one click away. */
   onViewConfig?: () => void;
 }
 
-/** `loading` is what starts the terminal: at first, on Retry, and when the effects run again. */
+/** `loading` is what starts the engine: at first, and on Retry. */
 type LoadingState = "loading" | "ready" | "error";
-type FitAddonLike = ITerminalAddon & { fit: () => void };
 
-// ghostty-web ignores fit() for 50 ms after a resize; wait a little longer before the last one.
-const FIT_SETTLE_MS = 60;
-const DEBOUNCE_MS = 300;
+// Ghostty's cursor blink interval.
+const CURSOR_BLINK_MS = 600;
 
 export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const [loadingState, setLoadingState] = useState<LoadingState>("loading");
+  const [ghostty, setGhostty] = useState<Ghostty | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clientOS] = useState<ClientOS>(() => detectClientOS());
   const [fontArrivedLate, setFontArrivedLate] = useState(false);
+  const [box, setBox] = useState({ width: 0, height: 0 });
   const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
-  
+
   const containerRef = useRef<HTMLDivElement>(null);
-  const terminalRef = useRef<GhosttyTerminal | null>(null);
-  const fitAddonRef = useRef<FitAddonLike | null>(null);
-  const debounceTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const fitTimerRef = useRef<NodeJS.Timeout | null>(null);
-  const creationRequestRef = useRef(0);
-  const isInitializedRef = useRef(false);
-  
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+
   // Use selectors to properly subscribe to config changes
   const storeConfig = useConfigStore((state) => state.config);
   const appliedThemeName = useConfigStore((state) => state.appliedTheme);
@@ -62,263 +58,94 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   // Label shown in the demo: a theme applied from the browser, else `theme`.
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
-  const previewSignature = useMemo(
-    () => `${getPreviewSignature(config, appliedTheme, reducedMotion)}${fontArrivedLate ? " with font" : ""}`,
-    [config, appliedTheme, reducedMotion, fontArrivedLate]
-  );
-  const configRef = useRef(config);
-  const reducedMotionRef = useRef(reducedMotion);
-  const appliedThemeRef = useRef(appliedTheme);
-  const previewSignatureRef = useRef(previewSignature);
-  const lastCreatedSignatureRef = useRef<string | null>(null);
-  // Which sample layout is on screen, so a resize across the width threshold can swap it.
-  const writtenCompactRef = useRef<boolean | null>(null);
-  // A layout effect, so the effects below and the async terminal setup always see the latest values.
+  const previewSignature = getPreviewSignature(config, appliedTheme, reducedMotion);
+  // A layout effect, so the drawing effect below always sees the values its signature was made from.
+  const latestRef = useRef({ config, appliedTheme, reducedMotion });
   useLayoutEffect(() => {
-    configRef.current = config;
-    reducedMotionRef.current = reducedMotion;
-    appliedThemeRef.current = appliedTheme;
-    previewSignatureRef.current = previewSignature;
-  }, [config, reducedMotion, appliedTheme, previewSignature]);
+    latestRef.current = { config, appliedTheme, reducedMotion };
+  }, [config, appliedTheme, reducedMotion]);
 
-  // Fit the terminal to its box, then report the grid it ended up with.
-  const fitAndMeasure = useCallback((fitAddon: FitAddonLike | null) => {
-    fitAddon?.fit();
-    const term = terminalRef.current;
-    if (!term || typeof term.cols !== "number" || typeof term.rows !== "number") return;
-    const { cols, rows } = term;
-    setGridSize((prev) => (prev?.cols === cols && prev.rows === rows ? prev : { cols, rows }));
+  const fail = useCallback((reason: unknown) => {
+    console.error("Failed to initialize Ghostty preview:", reason);
+    setError(reason instanceof Error ? reason.message : "Failed to load preview");
+    setLoadingState("error");
   }, []);
 
-  const writeContent = useCallback(
-    (term: GhosttyTerminal, fitAddon: FitAddonLike) => {
-      if (terminalRef.current !== term || fitAddonRef.current !== fitAddon) return;
-
-      term.write("\x1bc");
-      const { selectionBackground, selectionForeground } = resolvePreviewColors(configRef.current);
-      const colors = { ...resolveWindowColors(configRef.current), selectionBackground, selectionForeground };
-      term.write(generateDemoContent(appliedThemeRef.current, clientOS, term.cols, colors));
-      writtenCompactRef.current = isCompactDemoWidth(term.cols);
-
-      if (fitTimerRef.current) {
-        clearTimeout(fitTimerRef.current);
+  useEffect(() => {
+    if (loadingState !== "loading") return;
+    let isCurrent = true;
+    const font = loadGhosttyFont();
+    Promise.all([initGhostty(), font.ready]).then(
+      ([engine]) => {
+        if (!isCurrent) return;
+        setGhostty(engine);
+        setLoadingState("ready");
+      },
+      (reason: unknown) => {
+        if (isCurrent) fail(reason);
       }
-      fitTimerRef.current = setTimeout(() => {
-        if (terminalRef.current === term && fitAddonRef.current === fitAddon) {
-          fitAndMeasure(fitAddon);
-        }
-      }, 10);
-    },
-    [clientOS, fitAndMeasure]
-  );
+    );
+    return () => {
+      isCurrent = false;
+    };
+  }, [loadingState, fail]);
 
-  const disposeTerminal = useCallback(() => {
-    if (fitTimerRef.current) {
-      clearTimeout(fitTimerRef.current);
-      fitTimerRef.current = null;
-    }
-    writtenCompactRef.current = null;
-    if (terminalRef.current) {
-      terminalRef.current.dispose();
-      terminalRef.current = null;
-    }
-    if (fitAddonRef.current) {
-      fitAddonRef.current.dispose();
-      fitAddonRef.current = null;
-    }
-    // Clear the container
-    if (containerRef.current) {
-      containerRef.current.innerHTML = "";
-    }
+  // The first drawing waits only so long for the font. Draw again if it comes after that.
+  useEffect(() => {
+    const font = loadGhosttyFont();
+    if (font.settled) return;
+    let isCurrent = true;
+    void font.loaded.then((loaded) => {
+      if (loaded && isCurrent) setFontArrivedLate(true);
+    });
+    return () => {
+      isCurrent = false;
+    };
   }, []);
 
-  const createTerminal = useCallback(async () => {
-    if (!containerRef.current) return;
-
-    const requestId = ++creationRequestRef.current;
-    const isCurrentRequest = () =>
-      requestId === creationRequestRef.current &&
-      containerRef.current !== null;
-
-    let createdTerm: GhosttyTerminal | null = null;
-    let createdFitAddon: FitAddonLike | null = null;
-    const disposeCreatedResources = () => {
-      const term = createdTerm;
-      const fitAddon = createdFitAddon;
-      createdTerm = null;
-      createdFitAddon = null;
-      term?.dispose();
-      fitAddon?.dispose();
-    };
-
-    try {
-      const font = loadGhosttyFont();
-      const [ghostty] = await Promise.all([initGhostty(), font.ready]);
-      if (!isCurrentRequest()) return;
-
-      const { Terminal, FitAddon } = await import("ghostty-web");
-      if (!isCurrentRequest()) return;
-
-      // Dispose existing terminal first. A request id prevents an older
-      // in-flight initialization from attaching itself after an unmount or a
-      // newer config change.
-      disposeTerminal();
-
-      const configForTerminal = configRef.current;
-      const signatureForTerminal = previewSignatureRef.current;
-      const options = mapConfigToTerminalOptions(configForTerminal, reducedMotionRef.current);
-
-      if (!font.settled) {
-        // Opening without the font: its arrival changes the signature, which draws the preview again.
-        void font.loaded.then((loaded) => {
-          if (loaded) setFontArrivedLate(true);
-        });
-      }
-      createdTerm = new Terminal({ ...options, ghostty });
-      createdFitAddon = new FitAddon();
-
-      createdTerm.loadAddon(createdFitAddon);
-      const container = containerRef.current;
-      if (!container || !isCurrentRequest()) {
-        disposeCreatedResources();
-        return;
-      }
-      // ghostty-web's open() ends with this.focus(). The preview is created and
-      // re-created while the user edits settings, so that would move keyboard
-      // focus out of the field they're typing in. Suppress it for open() only;
-      // clicking the terminal still focuses it directly.
-      const term = createdTerm;
-      Object.defineProperty(term, "focus", { value: () => {}, configurable: true });
-      try {
-        term.open(container);
-      } finally {
-        delete (term as { focus?: unknown }).focus;
-      }
-
-      if (!isCurrentRequest()) {
-        disposeCreatedResources();
-        return;
-      }
-
-      terminalRef.current = createdTerm;
-      fitAddonRef.current = createdFitAddon;
-      isInitializedRef.current = true;
-      lastCreatedSignatureRef.current = signatureForTerminal;
-
-      setTimeout(() => {
-        if (terminalRef.current !== createdTerm || !containerRef.current) return;
-        fitAndMeasure(createdFitAddon);
-        if (createdTerm && createdFitAddon) {
-          writeContent(createdTerm, createdFitAddon);
-        }
-      }, 50);
-
-      setLoadingState("ready");
-    } catch (err) {
-      // A stale request may have been invalidated by unmounting the preview or
-      // starting another initialization. It must not overwrite the current
-      // UI state, but any locally-created resources still need cleanup.
-      if (!isCurrentRequest()) {
-        disposeCreatedResources();
-        return;
-      }
-
-      disposeCreatedResources();
-      setGridSize(null);
-      console.error("Failed to initialize Ghostty preview:", err);
-      setError(err instanceof Error ? err.message : "Failed to load preview");
-      setLoadingState("error");
-    }
-  }, [disposeTerminal, fitAndMeasure, writeContent]);
-
-  useEffect(() => {
-    if (loadingState === "loading") {
-      // It sets state only after awaiting the engine, which the rule can't see.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      void createTerminal();
-    }
-  }, [loadingState, createTerminal]);
-
-  // Debounced recreation when preview-relevant config changes (after initial load)
-  useEffect(() => {
-    // Skip if not yet initialized. Comparing the mapped preview signature avoids
-    // tearing down the terminal when unmapped options (keybinds, scrollback,
-    // font-style) change, or when the initial loading
-    // state simply flips to ready.
-    if (!isInitializedRef.current || loadingState !== "ready") {
-      return;
-    }
-
-    if (lastCreatedSignatureRef.current === previewSignature) {
-      // Cancel any in-flight rebuild for a superseded signature without touching the live terminal.
-      creationRequestRef.current += 1;
-      return;
-    }
-
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-    }
-
-    debounceTimerRef.current = setTimeout(() => {
-      if (lastCreatedSignatureRef.current !== previewSignatureRef.current) {
-        void createTerminal();
-      }
-    }, DEBOUNCE_MS);
-
-    return () => {
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-    };
-  }, [previewSignature, loadingState, createTerminal]);
-
-  // Cleanup on unmount. Invalidate pending initialization before disposing,
-  // otherwise a late WASM import could attach a terminal to a container that
-  // is no longer mounted. Fast Refresh and <Activity> also run this, then run
-  // the effects again with state kept: going back to loading makes the effect above
-  // create a new terminal instead of leaving a "ready" preview with nothing in it.
-  useEffect(() => {
-    return () => {
-      creationRequestRef.current += 1;
-      if (debounceTimerRef.current) {
-        clearTimeout(debounceTimerRef.current);
-      }
-      disposeTerminal();
-      setLoadingState("loading");
-    };
-  }, [disposeTerminal]);
-
-  // Refit whenever the terminal's box changes size: window resizes, and the
-  // pane opening, collapsing, or changing width.
+  // Follow the size of the terminal's box: the window resizing, and the pane opening or changing width.
   useEffect(() => {
     const container = containerRef.current;
-    if (loadingState !== "ready" || !container) return;
-
-    const refit = () => {
-      const fitAddon = fitAddonRef.current;
-      fitAndMeasure(fitAddon);
-      // The sample is laid out for the width it was written at. Rewrite it when
-      // a resize crosses the narrow/wide threshold.
-      const term = terminalRef.current;
-      const written = writtenCompactRef.current;
-      if (term && fitAddon && written !== null && isCompactDemoWidth(term.cols) !== written) {
-        writeContent(term, fitAddon);
-      }
-    };
-    // ghostty-web's fit() does nothing for 50 ms after a resize, so a resize that
-    // lands inside that window would never be applied. Refit once more after it.
-    let trailingRefit: ReturnType<typeof setTimeout> | undefined;
+    if (!container) return;
     const observer = new ResizeObserver(() => {
-      refit();
-      clearTimeout(trailingRefit);
-      trailingRefit = setTimeout(refit, FIT_SETTLE_MS);
+      const { clientWidth: width, clientHeight: height } = container;
+      setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     });
     observer.observe(container);
-    return () => {
-      clearTimeout(trailingRefit);
-      observer.disconnect();
-    };
-  }, [loadingState, fitAndMeasure, writeContent]);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (loadingState !== "ready" || !ghostty || !canvas) return;
+
+    const latest = latestRef.current;
+    const options = mapConfigToTerminalOptions(latest.config, latest.reducedMotion);
+    let drawing;
+    try {
+      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows) => {
+        const { selectionBackground, selectionForeground } = options.theme;
+        const colors = { ...resolveWindowColors(latest.config), selectionBackground, selectionForeground };
+        return generateDemoContent(latest.appliedTheme, clientOS, cols, colors, rows);
+      });
+    } catch (reason) {
+      // Only drawing can tell that it doesn't work.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      fail(reason);
+      return;
+    }
+    if (!drawing) return;
+    const { cols, rows, paint } = drawing;
+    setGridSize((prev) => (prev?.cols === cols && prev.rows === rows ? prev : { cols, rows }));
+
+    if (!options.cursorBlink) return;
+    let cursorShown = true;
+    const blink = setInterval(() => {
+      cursorShown = !cursorShown;
+      paint(cursorShown);
+    }, CURSOR_BLINK_MS);
+    return () => clearInterval(blink);
+  }, [loadingState, ghostty, box, previewSignature, fontArrivedLate, clientOS, fail]);
 
   const { background, foreground } = resolvePreviewColors(config);
   const isGtkDecoration = clientOS === "linux";
@@ -421,14 +248,15 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
             </div>
           )}
 
-          <div
-            ref={containerRef}
-            className={cn(
-              "w-full h-full",
-              loadingState !== "ready" && "invisible"
-            )}
-            style={{ padding: "8px" }}
-          />
+          {/* The canvas is taken out of the flow, so its own size never holds the box open. */}
+          <div ref={containerRef} className="absolute inset-2 overflow-hidden">
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label="Sample terminal text drawn with your settings"
+              className={cn("absolute left-0 top-0", loadingState !== "ready" && "invisible")}
+            />
+          </div>
         </div>
 
         {loadingState === "ready" && themeNotice && (

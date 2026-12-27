@@ -1,4 +1,4 @@
-import type { ITerminalOptions, ITheme } from "ghostty-web";
+import type { ITheme } from "ghostty-web";
 import type { ConfigValues } from "@/lib/store/config-store";
 import { GHOSTTY_FONT_STACK } from "@/lib/ghostty/preview-font";
 import { normalizePaletteEntries, parsePaletteEntry } from "@/lib/utils/palette";
@@ -106,21 +106,34 @@ function mapFontFamily(fontFamily: unknown): string {
   return [...families, GHOSTTY_FONT_STACK].join(", ");
 }
 
-export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): ITerminalOptions {
-  const fontSize = (config["font-size"] as number) || 13;
+// Ghostty keeps the size between 1 and 255 when it reloads a config (`Surface.zig`), but text under 4 can't be read, and a screen full of
+// it takes the engine a long time and a lot of memory. Typing "16" passes through "1".
+const MIN_FONT_SIZE = 4;
+const MAX_FONT_SIZE = 255;
+
+/** What the preview's terminal is drawn with. */
+export interface PreviewOptions {
+  /** In CSS pixels. */
+  fontSize: number;
+  /** A CSS font stack. */
+  fontFamily: string;
+  cursorStyle: "block" | "underline" | "bar";
+  cursorBlink: boolean;
+  theme: ReturnType<typeof resolvePreviewColors>;
+}
+
+export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): PreviewOptions {
+  const size = parseFloat(String(config["font-size"]));
+  const fontSize = Number.isNaN(size) ? 13 : Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
   const fontFamily = mapFontFamily(config["font-family"]);
   const cursorStyle = mapCursorStyle((config["cursor-style"] as string) || "block");
   const cursorBlink = mapCursorBlink(config["cursor-style-blink"], reducedMotion);
 
   return {
-    cols: 80,
-    rows: 24,
     fontSize,
     fontFamily,
     cursorStyle,
     cursorBlink,
-    scrollback: 1000,
-    disableStdin: true,
     theme: resolvePreviewColors(config),
   };
 }
@@ -261,9 +274,8 @@ export function resolvePreviewColors(config: ConfigValues) {
 }
 
 /**
- * Deterministic signature of everything that affects the mounted `Terminal` instance. Changes outside this
- * set (keybinds, scrollback, font-style, palette indices >= 16) keep the same signature, so the preview
- * avoids tearing down and recreating WASM state.
+ * Everything the drawing depends on, as one string. Changes outside this set (keybinds, scrollback, font-style,
+ * palette indices >= 16) keep the same signature, so the preview isn't drawn again for them.
  */
 export function getPreviewSignature(
   config: ConfigValues,

@@ -73,62 +73,107 @@ export function isCompactDemoWidth(cols: number): boolean {
 // A theme name comes from the config, so it may hold escape codes, which the terminal would run.
 const CONTROL_CHARACTERS = /[\x00-\x1f\x7f-\x9f]/g;
 
+/** Lines of the sample that stay or go together. Without `drop` they always stay; otherwise the lowest goes first. */
+interface Part {
+  lines: string[];
+  drop?: number;
+}
+
+/** How many rows a line takes once it wraps. Every character of the sample is one column wide. */
+function countRows(line: string, cols: number): number {
+  const length = [...line.replace(/\x1b\[[0-9;]*m/g, "")].length;
+  return Math.max(1, Math.ceil(length / cols));
+}
+
+/**
+ * The parts one after the other, without as many as it takes to fit, so the top doesn't scroll away. The palette is the
+ * last to stay. The cursor follows whatever is left.
+ */
+function joinToFit(parts: Part[], cols = Infinity, rows = Infinity): string {
+  let kept = parts;
+  const height = () => kept.flatMap((part) => part.lines).reduce((sum, line) => sum + countRows(line, cols), 0);
+  for (const { drop } of parts.filter((part) => part.drop !== undefined).sort((a, b) => a.drop! - b.drop!)) {
+    if (height() <= rows) break;
+    kept = kept.filter((part) => part.drop !== drop);
+  }
+  return `${CSI}2J${CSI}H${kept.flatMap((part) => part.lines).join("\r\n")}`;
+}
+
 export function generateDemoContent(
   theme?: string | null,
   os?: string,
   cols?: number,
-  colors?: SampleColors
+  colors?: SampleColors,
+  rows?: number
 ): string {
-  const lines: string[] = [];
   const themeName = theme?.replace(CONTROL_CHARACTERS, "");
   const osLabel = os === "linux" ? "Linux" : os === "windows" ? "Windows" : "macOS";
 
-  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, colors);
+  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, colors, rows);
 
-  lines.push(`${CSI}2J${CSI}H`);
+  // The logo and what is beside and under it.
+  const header: string[] = [];
 
-  lines.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}   ${BOLD}${FG_CYAN}Ghostty Terminal Preview${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}    ${DIM}Powered by libghostty WASM${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}    ${DIM}───────────────────────────${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}     ${FG_BLUE}OS:${RESET} ${osLabel}`);
-  lines.push(`               ${FG_BLUE}Terminal:${RESET} Ghostty`);
+  header.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}   ${BOLD}${FG_CYAN}Ghostty Terminal Preview${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}    ${DIM}Powered by libghostty WASM${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}    ${DIM}───────────────────────────${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}     ${FG_BLUE}OS:${RESET} ${osLabel}`);
+  header.push(`               ${FG_BLUE}Terminal:${RESET} Ghostty`);
   
   if (themeName) {
     // 22 columns of indent and label come before the name.
     const shownTheme = cols === undefined ? themeName : fitName(themeName, cols - 22);
-    lines.push(`               ${FG_BLUE}Theme:${RESET} ${FG_GREEN}${shownTheme}${RESET}`);
+    header.push(`               ${FG_BLUE}Theme:${RESET} ${FG_GREEN}${shownTheme}${RESET}`);
   } else {
-    lines.push(`               ${FG_BLUE}Theme:${RESET} ${FG_YELLOW}Custom${RESET}`);
+    header.push(`               ${FG_BLUE}Theme:${RESET} ${FG_YELLOW}Custom${RESET}`);
   }
   
-  lines.push(`               ${FG_BLUE}Shell:${RESET} zsh 5.9`);
-  lines.push("");
+  header.push(`               ${FG_BLUE}Shell:${RESET} zsh 5.9`);
+  header.push("");
 
-  lines.push(`  ${BOLD}${FG_WHITE}Color Palette${RESET}`);
-  lines.push(`  ${DIM}Normal:${RESET}  ${FG_BLACK}███${FG_RED}███${FG_GREEN}███${FG_YELLOW}███${FG_BLUE}███${FG_MAGENTA}███${FG_CYAN}███${FG_WHITE}███${RESET}`);
-  lines.push(`  ${DIM}Bright:${RESET}  ${FG_BRIGHT_BLACK}███${FG_BRIGHT_RED}███${FG_BRIGHT_GREEN}███${FG_BRIGHT_YELLOW}███${FG_BRIGHT_BLUE}███${FG_BRIGHT_MAGENTA}███${FG_BRIGHT_CYAN}███${FG_BRIGHT_WHITE}███${RESET}`);
-  lines.push("");
+  const palette: string[] = [];
+  palette.push(`  ${DIM}Normal:${RESET}  ${FG_BLACK}███${FG_RED}███${FG_GREEN}███${FG_YELLOW}███${FG_BLUE}███${FG_MAGENTA}███${FG_CYAN}███${FG_WHITE}███${RESET}`);
+  palette.push(`  ${DIM}Bright:${RESET}  ${FG_BRIGHT_BLACK}███${FG_BRIGHT_RED}███${FG_BRIGHT_GREEN}███${FG_BRIGHT_YELLOW}███${FG_BRIGHT_BLUE}███${FG_BRIGHT_MAGENTA}███${FG_BRIGHT_CYAN}███${FG_BRIGHT_WHITE}███${RESET}`);
 
-  lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
-  lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}  ${selected(colors)}Selected${RESET}`);
-  lines.push("");
+  const styles: string[] = [];
+  styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
+  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}  ${selected(colors)}Selected${RESET}`);
 
-  lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
-  lines.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}echo${RESET} ${FG_GREEN}"Hello, Ghostty!"${RESET}`);
-  lines.push(`  Hello, Ghostty!`);
-  lines.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}ls${RESET} ${FG_CYAN}--color=auto${RESET}`);
-  lines.push(`  ${FG_BLUE}Documents${RESET}  ${FG_BLUE}Downloads${RESET}  ${FG_GREEN}script.sh${RESET}`);
-  lines.push(`  ${FG_WHITE}config${RESET}     ${FG_MAGENTA}image.png${RESET}`);
-  lines.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}git${RESET} status`);
-  lines.push(`  ${FG_GREEN}On branch main${RESET}`);
-  lines.push(`  ${FG_RED}Changes not staged for commit:${RESET}`);
-  lines.push(`      ${FG_RED}modified:${RESET}   src/config.ts`);
-  lines.push("");
-  lines.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ `);
+  const session: string[] = [];
+  session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
+  session.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}echo${RESET} ${FG_GREEN}"Hello, Ghostty!"${RESET}`);
+  session.push(`  Hello, Ghostty!`);
 
-  return lines.join("\r\n");
+  const listing: string[] = [];
+  listing.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}ls${RESET} ${FG_CYAN}--color=auto${RESET}`);
+  listing.push(`  ${FG_BLUE}Documents${RESET}  ${FG_BLUE}Downloads${RESET}  ${FG_GREEN}script.sh${RESET}`);
+  listing.push(`  ${FG_WHITE}config${RESET}     ${FG_MAGENTA}image.png${RESET}`);
+
+  const status: string[] = [];
+  status.push(`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${FG_YELLOW}git${RESET} status`);
+  status.push(`  ${FG_GREEN}On branch main${RESET}`);
+  status.push(`  ${FG_RED}Changes not staged for commit:${RESET}`);
+  status.push(`      ${FG_RED}modified:${RESET}   src/config.ts`);
+  status.push("");
+
+  return joinToFit(
+    [
+      { lines: [""], drop: 0 },
+      { lines: header, drop: 3 },
+      { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 5 },
+      { lines: palette },
+      { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 5 },
+      { lines: styles, drop: 6 },
+      { lines: [""], drop: 5 },
+      { lines: session, drop: 4 },
+      { lines: listing, drop: 1 },
+      { lines: status, drop: 2 },
+      { lines: [`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ `], drop: 7 },
+    ],
+    cols,
+    rows
+  );
 }
 
 /** The same sample stacked in one column. Every line is at most 28 columns, except a long theme name, which is cut to fit. */
@@ -136,58 +181,75 @@ function generateCompactDemoContent(
   themeName: string | null | undefined,
   osLabel: string,
   cols: number,
-  colors?: SampleColors
+  colors?: SampleColors,
+  rows?: number
 ): string {
-  const lines: string[] = [];
+  const header: string[] = [];
   const shownTheme = themeName ? fitName(themeName, cols - "  Theme: ".length) : themeName;
   const prompt = `${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$`;
 
-  lines.push(`${CSI}2J${CSI}H`);
-
-  lines.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}`);
-  lines.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}`);
-  lines.push("");
-  lines.push(`  ${BOLD}${FG_CYAN}Ghostty Terminal Preview${RESET}`);
-  lines.push(`  ${DIM}Powered by libghostty WASM${RESET}`);
-  lines.push(`  ${DIM}${"─".repeat(24)}${RESET}`);
-  lines.push(`  ${FG_BLUE}OS:${RESET} ${osLabel}`);
-  lines.push(`  ${FG_BLUE}Terminal:${RESET} Ghostty`);
-  lines.push(
+  header.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}`);
+  header.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}`);
+  header.push("");
+  header.push(`  ${BOLD}${FG_CYAN}Ghostty Terminal Preview${RESET}`);
+  header.push(`  ${DIM}Powered by libghostty WASM${RESET}`);
+  header.push(`  ${DIM}${"─".repeat(24)}${RESET}`);
+  header.push(`  ${FG_BLUE}OS:${RESET} ${osLabel}`);
+  header.push(`  ${FG_BLUE}Terminal:${RESET} Ghostty`);
+  header.push(
     shownTheme
       ? `  ${FG_BLUE}Theme:${RESET} ${FG_GREEN}${shownTheme}${RESET}`
       : `  ${FG_BLUE}Theme:${RESET} ${FG_YELLOW}Custom${RESET}`
   );
-  lines.push(`  ${FG_BLUE}Shell:${RESET} zsh 5.9`);
-  lines.push("");
+  header.push(`  ${FG_BLUE}Shell:${RESET} zsh 5.9`);
+  header.push("");
 
-  lines.push(`  ${BOLD}${FG_WHITE}Color Palette${RESET}`);
-  lines.push(`  ${FG_BLACK}███${FG_RED}███${FG_GREEN}███${FG_YELLOW}███${FG_BLUE}███${FG_MAGENTA}███${FG_CYAN}███${FG_WHITE}███${RESET}`);
-  lines.push(`  ${FG_BRIGHT_BLACK}███${FG_BRIGHT_RED}███${FG_BRIGHT_GREEN}███${FG_BRIGHT_YELLOW}███${FG_BRIGHT_BLUE}███${FG_BRIGHT_MAGENTA}███${FG_BRIGHT_CYAN}███${FG_BRIGHT_WHITE}███${RESET}`);
-  lines.push("");
+  const palette: string[] = [];
+  palette.push(`  ${FG_BLACK}███${FG_RED}███${FG_GREEN}███${FG_YELLOW}███${FG_BLUE}███${FG_MAGENTA}███${FG_CYAN}███${FG_WHITE}███${RESET}`);
+  palette.push(`  ${FG_BRIGHT_BLACK}███${FG_BRIGHT_RED}███${FG_BRIGHT_GREEN}███${FG_BRIGHT_YELLOW}███${FG_BRIGHT_BLUE}███${FG_BRIGHT_MAGENTA}███${FG_BRIGHT_CYAN}███${FG_BRIGHT_WHITE}███${RESET}`);
 
-  lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
-  lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
-  lines.push(`  ${selected(colors)}Selected${RESET}`);
-  lines.push("");
+  const styles: string[] = [];
+  styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
+  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
+  styles.push(`  ${selected(colors)}Selected${RESET}`);
 
-  lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
-  lines.push(`  ${prompt} ${FG_YELLOW}echo${RESET} ${FG_GREEN}"Hi"${RESET}`);
-  lines.push(`  Hi`);
-  lines.push(`  ${prompt} ${FG_YELLOW}ls${RESET}`);
-  lines.push(`  ${FG_BLUE}Documents${RESET}  ${FG_BLUE}Downloads${RESET}`);
-  lines.push(`  ${FG_GREEN}script.sh${RESET} ${FG_WHITE}config${RESET} ${FG_MAGENTA}image.png${RESET}`);
-  lines.push(`  ${prompt} ${FG_YELLOW}git${RESET} status`);
-  lines.push(`  ${FG_GREEN}On branch main${RESET}`);
-  lines.push(`  ${FG_RED}Changes not staged:${RESET}`);
-  lines.push(`    ${FG_RED}modified:${RESET} src/config.ts`);
-  lines.push("");
-  lines.push(`  ${prompt} `);
+  const session: string[] = [];
+  session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
+  session.push(`  ${prompt} ${FG_YELLOW}echo${RESET} ${FG_GREEN}"Hi"${RESET}`);
+  session.push(`  Hi`);
 
-  return lines.join("\r\n");
+  const listing: string[] = [];
+  listing.push(`  ${prompt} ${FG_YELLOW}ls${RESET}`);
+  listing.push(`  ${FG_BLUE}Documents${RESET}  ${FG_BLUE}Downloads${RESET}`);
+  listing.push(`  ${FG_GREEN}script.sh${RESET} ${FG_WHITE}config${RESET} ${FG_MAGENTA}image.png${RESET}`);
+
+  const status: string[] = [];
+  status.push(`  ${prompt} ${FG_YELLOW}git${RESET} status`);
+  status.push(`  ${FG_GREEN}On branch main${RESET}`);
+  status.push(`  ${FG_RED}Changes not staged:${RESET}`);
+  status.push(`    ${FG_RED}modified:${RESET} src/config.ts`);
+  status.push("");
+
+  return joinToFit(
+    [
+      { lines: [""], drop: 0 },
+      { lines: header, drop: 3 },
+      { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 5 },
+      { lines: palette },
+      { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 5 },
+      { lines: styles, drop: 6 },
+      { lines: [""], drop: 5 },
+      { lines: session, drop: 4 },
+      { lines: listing, drop: 1 },
+      { lines: status, drop: 2 },
+      { lines: [`  ${prompt} `], drop: 7 },
+    ],
+    cols,
+    rows
+  );
 }
 
 export function generateMinimalDemo(): string {

@@ -47,6 +47,32 @@ describe("generateDemoContent", () => {
     }
   });
 
+  it.each([
+    ["wide", 60, 5],
+    ["compact", 36, 6],
+  ])("leaves lines out of the %s sample rather than scrolling its top away", (_, cols, fewest) => {
+    const everything = visibleLines(generateDemoContent("Nord", "macos", cols));
+    const fitted = (rows: number) => visibleLines(generateDemoContent("Nord", "macos", cols, undefined, rows));
+
+    expect(fitted(everything.length)).toEqual(everything);
+    // The empty first line goes before anything with text in it.
+    expect(fitted(everything.length - 1)).toEqual(everything.slice(1));
+
+    for (let rows = everything.length; rows >= fewest; rows -= 1) {
+      const lines = fitted(rows);
+      expect(lines.length, `${rows} rows`).toBeLessThanOrEqual(rows);
+      // What the settings change stays, in order, down to the prompt with the cursor.
+      const text = lines.join("\n");
+      expect(text, `${rows} rows`).toMatch(/███[^]*Underline[^]*Selected[^]*\n {2}user@ghostty:~\$ $/);
+    }
+
+    // Then the text styles go, then the prompt, and the palette never does.
+    const [normal, bright, ...rest] = fitted(fewest - 1);
+    expect([normal, bright].every((line) => line.includes("███"))).toBe(true);
+    expect(rest).toEqual(["  user@ghostty:~$ "]);
+    expect(fitted(2)).toEqual([normal, bright]);
+  });
+
   it("fits any theme name length at any width, with the longest OS label", () => {
     for (let cols = 28; cols <= 44; cols += 1) {
       for (let length = 1; length <= 40; length += 1) {

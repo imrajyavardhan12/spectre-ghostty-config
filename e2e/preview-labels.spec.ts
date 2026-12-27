@@ -68,7 +68,7 @@ test("every setting marked as shown changes what the preview draws", async ({ br
       })
     );
   }
-  // Read by the preview, but not marked: the web engine doesn't draw it. Mark it once this fails.
+  // Read by the preview, but not marked: the sample's cursor has no text under it. Mark it once this fails.
   expect(await pixels({ "cursor-text": "#ff0000" }), "cursor-text").toBe(untouched);
 });
 
