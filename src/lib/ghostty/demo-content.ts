@@ -28,21 +28,33 @@ const FG_BRIGHT_MAGENTA = `${CSI}95m`;
 const FG_BRIGHT_CYAN = `${CSI}96m`;
 const FG_BRIGHT_WHITE = `${CSI}97m`;
 
-/** The window's colors as #rrggbb. */
-export interface WindowColors {
+/** The colors the sample writes out itself, as #rrggbb. */
+export interface SampleColors {
   background: string;
   foreground: string;
+  selectionBackground: string;
+  selectionForeground: string;
+}
+
+/** Text in exactly these colors, or plain inverse when they aren't known. */
+function paint(text?: string, fill?: string): string {
+  const channels = (color = "") => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)?.slice(1).map((hex) => parseInt(hex, 16));
+  const textChannels = channels(text);
+  const fillChannels = channels(fill);
+  return textChannels && fillChannels ? `${CSI}38;2;${textChannels.join(";")};48;2;${fillChannels.join(";")}m` : INVERSE;
 }
 
 /**
  * Swaps the window's colors. The engine's own inverse uses the background it paints, which `background-opacity`
  * has faded; Ghostty writes inverse text in the full color.
  */
-function inverse(colors?: WindowColors): string {
-  const channels = (color: string) => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)?.slice(1).map((hex) => parseInt(hex, 16));
-  const text = colors && channels(colors.background);
-  const fill = colors && channels(colors.foreground);
-  return text && fill ? `${CSI}38;2;${text.join(";")};48;2;${fill.join(";")}m` : INVERSE;
+function inverse(colors?: SampleColors): string {
+  return paint(colors?.background, colors?.foreground);
+}
+
+/** Looks like selected text, so the selection colors show without selecting any. */
+function selected(colors?: SampleColors): string {
+  return paint(colors?.selectionForeground, colors?.selectionBackground);
 }
 
 /** Cut a name that would wrap, ending it with an ellipsis. */
@@ -65,7 +77,7 @@ export function generateDemoContent(
   theme?: string | null,
   os?: string,
   cols?: number,
-  colors?: WindowColors
+  colors?: SampleColors
 ): string {
   const lines: string[] = [];
   const themeName = theme?.replace(CONTROL_CHARACTERS, "");
@@ -100,7 +112,7 @@ export function generateDemoContent(
 
   lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
   lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
+  lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}  ${selected(colors)}Selected${RESET}`);
   lines.push("");
 
   lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
@@ -124,7 +136,7 @@ function generateCompactDemoContent(
   themeName: string | null | undefined,
   osLabel: string,
   cols: number,
-  colors?: WindowColors
+  colors?: SampleColors
 ): string {
   const lines: string[] = [];
   const shownTheme = themeName ? fitName(themeName, cols - "  Theme: ".length) : themeName;
@@ -159,6 +171,7 @@ function generateCompactDemoContent(
   lines.push(`  ${BOLD}${FG_WHITE}Text Styles${RESET}`);
   lines.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
   lines.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
+  lines.push(`  ${selected(colors)}Selected${RESET}`);
   lines.push("");
 
   lines.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);

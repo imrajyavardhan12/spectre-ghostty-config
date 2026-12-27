@@ -28,7 +28,8 @@
  *       request, and Spectre's pages are static.
  *     - 'wasm-unsafe-eval' allows libghostty's same-origin WebAssembly
  *       module to compile without reopening broad JavaScript eval.
- *     - Vercel Analytics + Speed Insights load same-origin from /_vercel/. In
+ *     - Vercel Analytics + Speed Insights load from paths that
+ *       Vercel serves on our own origin (/_vercel/, or a random name). In
  *       development only, their debug builds load from
  *       https://va.vercel-scripts.com, so the `isDev` branch below allows it.
  *   - style-src 'self' 'unsafe-inline':
@@ -42,7 +43,7 @@
  *       Fonts domains are NOT required.
  *   - connect-src 'self':
  *     - The theme catalog, the WASM module and Vercel's analytics endpoints
- *       (/_vercel/) are all same-origin.
+ *       are all same-origin.
  *   - worker-src 'none': nothing starts a worker, the terminal included.
  *   - frame-ancestors 'none': disable embedding (anti-clickjacking).
  *     This is also reinforced by X-Frame-Options for older browsers.
@@ -79,7 +80,7 @@ export function buildCsp(isDev: boolean): string {
     //   - http: localhost and 127.0.0.1 (Next.js dev server)
     //   - va.vercel-scripts.com: Vercel Analytics and Speed Insights load their
     //     debug scripts from there in development. In production they load
-    //     same-origin /_vercel/ scripts, which 'self' already covers.
+    //     same-origin scripts, which 'self' already covers.
     directives["script-src"] = [
       ...directives["script-src"],
       "'unsafe-eval'",

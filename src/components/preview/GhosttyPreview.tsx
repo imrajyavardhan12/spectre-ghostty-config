@@ -14,6 +14,7 @@ import {
 } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, isCompactDemoWidth } from "@/lib/ghostty/demo-content";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
+import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
 import { detectClientOS, type ClientOS } from "@/lib/platform";
@@ -58,11 +59,13 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const themeNotice = getPreviewThemeNotice(previewTheme);
   // Label shown in the demo: a theme applied from the browser, else `theme`.
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
+  const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const previewSignature = useMemo(
-    () => getPreviewSignature(config, appliedTheme),
-    [config, appliedTheme]
+    () => getPreviewSignature(config, appliedTheme, reducedMotion),
+    [config, appliedTheme, reducedMotion]
   );
   const configRef = useRef(config);
+  const reducedMotionRef = useRef(reducedMotion);
   const appliedThemeRef = useRef(appliedTheme);
   const previewSignatureRef = useRef(previewSignature);
   const lastCreatedSignatureRef = useRef<string | null>(null);
@@ -71,9 +74,10 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   // A layout effect, so the effects below and the async terminal setup always see the latest values.
   useLayoutEffect(() => {
     configRef.current = config;
+    reducedMotionRef.current = reducedMotion;
     appliedThemeRef.current = appliedTheme;
     previewSignatureRef.current = previewSignature;
-  }, [config, appliedTheme, previewSignature]);
+  }, [config, reducedMotion, appliedTheme, previewSignature]);
 
   // Fit the terminal to its box, then report the grid it ended up with.
   const fitAndMeasure = useCallback((fitAddon: FitAddonLike | null) => {
@@ -89,7 +93,9 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       if (terminalRef.current !== term || fitAddonRef.current !== fitAddon) return;
 
       term.write("\x1bc");
-      term.write(generateDemoContent(appliedThemeRef.current, clientOS, term.cols, resolveWindowColors(configRef.current)));
+      const { selectionBackground, selectionForeground } = resolvePreviewColors(configRef.current);
+      const colors = { ...resolveWindowColors(configRef.current), selectionBackground, selectionForeground };
+      term.write(generateDemoContent(appliedThemeRef.current, clientOS, term.cols, colors));
       writtenCompactRef.current = isCompactDemoWidth(term.cols);
 
       if (fitTimerRef.current) {
@@ -157,7 +163,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
 
       const configForTerminal = configRef.current;
       const signatureForTerminal = previewSignatureRef.current;
-      const options = mapConfigToTerminalOptions(configForTerminal);
+      const options = mapConfigToTerminalOptions(configForTerminal, reducedMotionRef.current);
 
       createdTerm = new Terminal({ ...options, ghostty });
       createdFitAddon = new FitAddon();

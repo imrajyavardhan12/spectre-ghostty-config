@@ -6,6 +6,7 @@ import { useCallback, useSyncExternalStore } from "react";
 export const WIDE_QUERY = "(min-width: 1280px)";
 /** Sidebar and the compact header. Below this the editor uses its mobile layout. */
 export const TABLET_QUERY = "(min-width: 768px)";
+export const REDUCED_MOTION_QUERY = "(prefers-reduced-motion: reduce)";
 
 /** Tracks a media query. Renders as `false` on the server and during hydration. */
 export function useMediaQuery(query: string): boolean {

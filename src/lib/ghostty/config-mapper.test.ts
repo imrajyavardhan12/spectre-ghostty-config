@@ -49,12 +49,14 @@ describe('config mapper', () => {
       expect(options.cursorBlink).toBe(true);
     });
 
-    it('disables cursor blinking for values other than true', () => {
-      const options = mapConfigToTerminalOptions({
-        'cursor-style-blink': false,
-      });
+    it('blinks the cursor unless that is turned off, as Ghostty does', () => {
+      const values = [undefined, '', true, 'true', false, 'false'];
+      const blinks = (reducedMotion: boolean) =>
+        values.map((value) => mapConfigToTerminalOptions({ 'cursor-style-blink': value }, reducedMotion).cursorBlink);
 
-      expect(options.cursorBlink).toBe(false);
+      expect(blinks(false)).toEqual([true, true, true, true, false, false]);
+      // Asked for less motion: only when it is set.
+      expect(blinks(true)).toEqual([false, false, true, true, false, false]);
     });
   });
 
@@ -205,7 +207,7 @@ describe('config mapper', () => {
       expect(getPreviewSignature({ 'font-size': 16 })).not.toBe(base);
       expect(getPreviewSignature({ 'font-family': 'Fira Code' })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-style': 'bar' })).not.toBe(base);
-      expect(getPreviewSignature({ 'cursor-style-blink': true })).not.toBe(base);
+      expect(getPreviewSignature({ 'cursor-style-blink': false })).not.toBe(base);
       expect(getPreviewSignature({ background: '#111111' })).not.toBe(base);
       expect(getPreviewSignature({ 'background-opacity': 0.5 })).not.toBe(base);
       // Both are see-through, but inverse text still shows the background color.
