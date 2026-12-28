@@ -184,8 +184,10 @@ test("draws a ligature that letter spacing would break, and keeps the text aroun
 
 for (const pixels of ["random", "empty"] as const) {
   test(`stays on the grid in a browser that hands out ${pixels} canvas pixels`, async ({ browser }) => {
-    // Inter comes with the page and has no italics.
-    const { page, read } = await openRecordedPreview(browser, { "font-family-italic": ["Inter"] });
+    // Inter comes with the page and has no italics. The font for tests has no ideographs.
+    const { page, read } = await openRecordedPreview(
+      browser, { "font-family-italic": ["Inter"], "font-codepoint-map": ["U+0030-U+0039=Ligature Test"] }, createLigatureFont()
+    );
     await page.addInitScript((kind) => {
       const getImageData = CanvasRenderingContext2D.prototype.getImageData;
       CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof getImageData>) {
@@ -204,6 +206,10 @@ for (const pixels of ["random", "empty"] as const) {
     const italics = drawn.filter(([, , , , font]) => /^italic \d+px Inter/.test(font));
     expect(italics.length).toBeGreaterThan(0);
     expect(italics.filter(([, , , , , synthesis]) => synthesis === "none")).toEqual([]);
+    // As big as makes its "x" as high as the main font's: 13 × 0.55 / 0.656.
+    const mapped = drawn.filter(([, , , , font]) => font.includes("Ligature Test"));
+    expect(mapped.length).toBeGreaterThan(0);
+    for (const [, , , , font] of mapped) expect(parseFloat(font)).toBeCloseTo(10.9, 1);
     await page.close();
   });
 }
