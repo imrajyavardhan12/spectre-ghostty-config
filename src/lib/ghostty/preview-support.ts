@@ -1,5 +1,8 @@
 const MACOS_HINT = "Set the preview to macOS to see it.";
 const LINUX_HINT = "Set the preview to Linux to see it.";
+const SPLIT_HINT = "Turn on Split under the preview to see it.";
+const TABS_HINT = "Set the preview to Linux and turn on Tabs under it to see it.";
+const RESIZE_HINT = "It shows for a moment when the preview changes size, and when you change this setting.";
 
 /**
  * The settings whose effect the preview draws, each with what to know about seeing it, if anything.
@@ -72,6 +75,18 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["gtk-titlebar", LINUX_HINT],
   ["gtk-titlebar-style", LINUX_HINT],
   ["gtk-toolbar-style", LINUX_HINT],
+  ["window-show-tab-bar", `${LINUX_HINT} Tabs under the preview adds a second tab.`],
+  ["gtk-tabs-location", TABS_HINT],
+  ["gtk-tabs-inverted", TABS_HINT],
+  ["gtk-wide-tabs", TABS_HINT],
+  ["unfocused-split-opacity", SPLIT_HINT],
+  ["unfocused-split-fill", SPLIT_HINT],
+  ["split-divider-color", SPLIT_HINT],
+  ["drag-handle", `${MACOS_HINT} Only Always is shown. Otherwise Ghostty waits for the mouse.`],
+  ["scrollbar", "Point at the terminal in the preview to see it. Ghostty shows it while you scroll."],
+  ["resize-overlay", `${RESIZE_HINT} Always and After First look the same.`],
+  ["resize-overlay-position", RESIZE_HINT],
+  ["resize-overlay-duration", RESIZE_HINT],
 ]);
 
 export const PREVIEWED_SETTING_IDS = [...PREVIEWED_SETTINGS.keys()];

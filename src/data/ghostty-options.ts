@@ -672,11 +672,10 @@ const windowOptions: ConfigOption[] = [
   {
     id: "scrollbar",
     name: "Scrollbar",
-    description: "Control when the scrollbar is shown. 'system' respects OS settings, 'never' hides it. Currently only applies to macOS.",
+    description: "Control when the scrollbar is shown. 'system' respects OS settings, 'never' hides it.",
     type: "enum",
     default: "system",
     category: "window",
-    platform: ["macos"],
     sinceVersion: "1.3.0",
     options: [
       { value: "system", label: "System" },

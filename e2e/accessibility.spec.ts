@@ -12,8 +12,9 @@ async function findAccessibilityViolations(page: Page) {
     .withTags(WCAG_AA_TAGS)
     // A theme card's sample shows the theme's own colors, whatever their contrast, and is hidden from assistive tech.
     .exclude("[data-theme-sample]")
-    // The same goes for the picture of Ghostty's title bar.
+    // The same goes for the picture of Ghostty's title bar, and of what it puts over the terminal.
     .exclude("[data-preview-title-bar]")
+    .exclude("[data-preview-overlays]")
     .analyze();
 
   return results.violations.map(({ id, impact, nodes }) => ({

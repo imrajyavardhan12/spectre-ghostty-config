@@ -35,7 +35,7 @@ const MAX_SAMPLE_COLS = 200;
 const MAX_SAMPLE_ROWS = 100;
 
 /** Gets the size of the screen to fill with text, and whether that is all that fits in the window. */
-type GetText = (cols: number, rows: number, fillsWindow: boolean) => string;
+export type GetText = (cols: number, rows: number, fillsWindow: boolean) => string;
 
 /** x, y, width and height, from the top left of a cell. */
 type Rect = [x: number, y: number, width: number, height: number];

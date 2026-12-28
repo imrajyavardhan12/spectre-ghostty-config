@@ -283,6 +283,23 @@ function generateCompactDemoContent(
   );
 }
 
+/** What the other split has: a short session, at most 28 columns wide, that ends at its prompt. */
+export function generateSplitContent(cols?: number, rows?: number): string {
+  const prompt = `${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$`;
+  const commits = [["3f2a91c", "Add a split"], ["b81d0e4", "Pick a theme"], ["07c5a2f", "First config"]];
+  return joinToFit(
+    [
+      { lines: [""], drop: 0 },
+      { lines: [`  ${prompt} ${FG_YELLOW}git${RESET} log`], drop: 2 },
+      { lines: commits.map(([hash, title]) => `  ${FG_YELLOW}${hash}${RESET} ${title}`), drop: 1 },
+      { lines: [`  ${prompt} `] },
+    ],
+    cols,
+    rows,
+    false
+  );
+}
+
 export function generateMinimalDemo(): string {
   const lines: string[] = [];
   

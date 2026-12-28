@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { GHOSTTY_BUILTIN_THEMES } from "@/data/ghostty-builtin-themes";
-import { WIDE_DEMO_COLS, generateDemoContent } from "./demo-content";
+import { WIDE_DEMO_COLS, generateDemoContent, generateSplitContent } from "./demo-content";
 
 // Escape sequences take no columns; every other character here is one column wide.
 function visibleLines(content: string): string[] {
@@ -120,5 +120,22 @@ describe("generateDemoContent", () => {
   it("says Custom when no theme is applied, in both layouts", () => {
     expect(visibleLines(generateDemoContent(null, "macos", 36)).join("\n")).toContain("Theme: Custom");
     expect(visibleLines(generateDemoContent(null, "macos", 60)).join("\n")).toContain("Theme: Custom");
+  });
+});
+
+describe("generateSplitContent", () => {
+  const lines = (...size: Parameters<typeof generateSplitContent>) =>
+    generateSplitContent(...size).replace(/\x1b\[[0-9;]*[A-Za-z]/g, "").split("\r\n");
+
+  it("ends at a prompt, and fits a phone", () => {
+    expect(lines()).toHaveLength(6);
+    expect(lines().at(-1)).toBe("  user@ghostty:~$ ");
+    for (const line of lines()) expect(line.length).toBeLessThanOrEqual(28);
+  });
+
+  it("leaves lines out when there are few rows, the prompt last", () => {
+    expect(lines(60, 5)).toHaveLength(5);
+    expect(lines(60, 4)).toEqual(["  user@ghostty:~$ git log", "  user@ghostty:~$ "]);
+    expect(lines(60, 1)).toEqual(["  user@ghostty:~$ "]);
   });
 });

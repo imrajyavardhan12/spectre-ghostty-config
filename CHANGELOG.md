@@ -15,6 +15,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - The preview shows the window around the terminal, as Ghostty draws it on macOS or on Linux with GNOME. A switch under the preview chooses between the two, and the browser remembers it.
 - The preview shows 17 more settings: `window-padding-x`, `window-padding-y`, `window-padding-balance`, `window-padding-color`, `window-theme`, `window-decoration`, `window-titlebar-background`, `window-titlebar-foreground`, `window-title-font-family`, `window-subtitle`, `title`, `macos-titlebar-style`, `macos-titlebar-proxy-icon`, `macos-window-buttons`, `gtk-titlebar`, `gtk-titlebar-style` and `gtk-toolbar-style`.
+- Two switches under the preview add a second tab and a split to its window. The browser remembers them.
+- The preview shows 12 settings for tabs, splits, the scrollbar and the size label: `window-show-tab-bar`, `gtk-tabs-location`, `gtk-tabs-inverted`, `gtk-wide-tabs`, `unfocused-split-opacity`, `unfocused-split-fill`, `split-divider-color`, `drag-handle`, `scrollbar`, `resize-overlay`, `resize-overlay-position` and `resize-overlay-duration`.
 - The preview's sample ends with a status bar, which shows what `window-padding-color` does.
 
 ### Changed
@@ -26,6 +28,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - The preview draws text and padding at the size Ghostty has on Linux, where a point is a third larger, and starts from its default font size there, 12. It used the sizes of macOS everywhere.
 - A `font-family` such as `monospace` or `serif` is previewed as Ghostty's own font for macOS, where Ghostty finds no font by that name. On Linux it still stands for a font of the system.
+- `scrollbar` is no longer marked as a macOS setting. Ghostty has it on Linux too.
 
 ## [0.9.0] - 2026-12-28
 
