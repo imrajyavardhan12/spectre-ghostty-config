@@ -1,6 +1,7 @@
 import type { ConfigValues } from "@/lib/store/config-store";
 import { resolvePreviewColors, type PreviewColors } from "@/lib/ghostty/preview-colors";
 import { GHOSTTY_FONT_STACK } from "@/lib/ghostty/preview-font";
+import { resolveMetricModifiers, type MetricModifiers } from "@/lib/ghostty/preview-metrics";
 
 const CURSOR_STYLES = ["block", "bar", "underline", "block_hollow"] as const;
 type CursorStyle = (typeof CURSOR_STYLES)[number];
@@ -34,10 +35,8 @@ function formatCssFontFamily(family: string): string {
     return trimmed;
   }
 
-  if (/^[a-zA-Z_][\w-]*$/.test(trimmed)) {
-    return trimmed;
-  }
-
+  // Always quoted: a bare word such as "default" or "inherit" means something else to CSS, which then ignores the
+  // whole font.
   return `"${trimmed.replace(/\\/g, "\\\\").replace(/"/g, '\\"')}"`;
 }
 
@@ -64,6 +63,8 @@ export interface PreviewOptions {
   fontFamily: string;
   cursorStyle: CursorStyle;
   cursorBlink: boolean;
+  /** What the `adjust-*` settings change about the size of a cell and the lines in it. */
+  metrics: MetricModifiers;
   colors: PreviewColors;
 }
 
@@ -79,6 +80,7 @@ export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion =
     fontFamily,
     cursorStyle,
     cursorBlink,
+    metrics: resolveMetricModifiers(config),
     colors: resolvePreviewColors(config),
   };
 }

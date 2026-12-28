@@ -17,6 +17,7 @@ export interface ScreenCell {
   faint: boolean;
   underline: boolean;
   strikethrough: boolean;
+  overline: boolean;
   inverse: boolean;
   /** Marked as if selected, or found by a search. */
   highlight: "selection" | "search" | "search-selected" | null;
@@ -45,6 +46,7 @@ const FOREGROUND_MARK = 0x010001;
 const BACKGROUND_MARK = 0x010002;
 const ANSI_MARK = 0x010100;
 const HIGHLIGHT_MARKS = { selection: 0x010201, search: 0x010202, "search-selected": 0x010203 } as const;
+const OVERLINE_MARK = 0x010204;
 
 const PALETTE_INDEXES = new Map([
   ...Array.from({ length: 16 }, (_, index): [number, number] => [ANSI_MARK + index, index]),
@@ -54,11 +56,20 @@ const HIGHLIGHTS = new Map(
   Object.entries(HIGHLIGHT_MARKS).map(([name, mark]) => [mark as number, name as keyof typeof HIGHLIGHT_MARKS])
 );
 
-/** The escape code that marks the text after it as highlighted, until the next reset. */
-export function highlight(name: keyof typeof HIGHLIGHT_MARKS): string {
-  const mark = HIGHLIGHT_MARKS[name];
+function markBackground(mark: number): string {
   return `\x1b[48;2;${mark >> 16};${(mark >> 8) & 0xff};${mark & 0xff}m`;
 }
+
+/** The escape code that marks the text after it as highlighted, until the next reset. */
+export function highlight(name: keyof typeof HIGHLIGHT_MARKS): string {
+  return markBackground(HIGHLIGHT_MARKS[name]);
+}
+
+/**
+ * The same for a line above the text. A program would write `ESC[53m`, which the engine understands, but
+ * ghostty-web 0.4.0 doesn't pass it on.
+ */
+export const OVERLINE = markBackground(OVERLINE_MARK);
 
 function readCell(cell: GhosttyCell, x: number, y: number, readGrapheme: () => string): ScreenCell {
   const has = (flag: number) => (cell.flags & flag) !== 0;
@@ -77,6 +88,7 @@ function readCell(cell: GhosttyCell, x: number, y: number, readGrapheme: () => s
     faint: has(FAINT),
     underline: has(UNDERLINE),
     strikethrough: has(STRIKETHROUGH),
+    overline: background === OVERLINE_MARK,
     inverse: has(INVERSE),
     highlight: HIGHLIGHTS.get(background) ?? null,
   };
@@ -110,7 +122,8 @@ export function readScreen(ghostty: Ghostty, text: string, cols: number, rows: n
         if (cell.width === 0) continue;
         const read = readCell(cell, x, y, () => terminal.getGraphemeString(y, x));
         const hasFill = read.background !== null || read.inverse || read.highlight !== null;
-        if (read.text || read.underline || read.strikethrough || hasFill) cells.push(read);
+        const hasLine = read.underline || read.strikethrough || read.overline;
+        if (read.text || hasLine || hasFill) cells.push(read);
       }
     }
     const cursor = terminal.getCursor();

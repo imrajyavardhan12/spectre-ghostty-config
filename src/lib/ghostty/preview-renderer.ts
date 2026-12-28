@@ -7,25 +7,15 @@ import {
   getShownBackground,
   type Paint,
 } from "./preview-colors";
+import { getCellMetrics, type CellMetrics, type FaceMetrics } from "./preview-metrics";
 import { readScreen, type ScreenCell } from "./preview-screen";
 
 /**
  * Draws the preview's terminal: Ghostty's engine decides what is in each cell, `preview-colors.ts` which colors that
  * means, and this puts it on a canvas.
- * Sizes and shapes follow Ghostty's own renderer (`font/Metrics.zig` and `font/sprite/draw` at the commit in
- * compatibility.json). Every length here is in device pixels, as it is there.
+ * Shapes follow Ghostty's own renderer (`font/sprite` at the commit in compatibility.json), and `preview-metrics.ts`
+ * says how big they are. Every length here is in device pixels, as it is there.
  */
-
-export interface CellMetrics {
-  width: number;
-  height: number;
-  /** From the top of the cell, like the other positions. */
-  baseline: number;
-  underlineTop: number;
-  strikethroughTop: number;
-  /** Of underlines, strikethroughs and box lines. */
-  lineThickness: number;
-}
 
 export interface PreviewDrawing {
   cols: number;
@@ -34,42 +24,37 @@ export interface PreviewDrawing {
   paint: (cursorShown: boolean) => void;
 }
 
-// A browser doesn't say where a font wants its lines, so these are JetBrains Mono's, as parts of the font size.
-const LINE_THICKNESS = 0.05;
-const UNDERLINE_BELOW_BASELINE = 0.155;
-const STRIKETHROUGH_ABOVE_BASELINE = 0.32;
-
-const CURSOR_THICKNESS = 1;
+// The sample stays within this. A tiny cell, such as with `adjust-cell-width = -100%`, leaves room for millions of
+// them, which would only be empty and take the engine long and a lot of memory.
+const MAX_SAMPLE_COLS = 200;
+const MAX_SAMPLE_ROWS = 100;
 
 const PRINTABLE_ASCII = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
 
+// Browsers round a font's height to whole pixels, which would make a row a pixel too tall at some sizes.
+const MEASURED_SIZE = 1000;
+
 /**
- * The size of a cell for the context's current font. A canvas doesn't tell a font's line gap, which Ghostty adds to
- * the height. JetBrains Mono has none, like most fonts made for terminals.
+ * A font's lengths at this size, not rounded. A canvas doesn't tell a font's line gap, which Ghostty adds to the
+ * height. JetBrains Mono has none, like most fonts made for terminals.
  */
-export function measureCell(context: CanvasRenderingContext2D, fontSize: number): CellMetrics {
+export function measureFace(context: CanvasRenderingContext2D, fontFamily: string, size: number): FaceMetrics {
+  context.font = `${MEASURED_SIZE}px ${fontFamily}`;
+  const scale = size / MEASURED_SIZE;
+  const { fontBoundingBoxAscent, fontBoundingBoxDescent } = context.measureText("M");
   // The widest character counts, so a font that isn't monospaced still fits.
-  const faceWidth = Math.max(...PRINTABLE_ASCII.map((character) => context.measureText(character).width));
-  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText("M");
-  const width = Math.max(1, Math.round(faceWidth));
-  const height = Math.max(1, Math.round(ascent + descent));
-  // Rounding the height moves the text by half of what it added, so it stays centered.
-  const baseline = height - Math.round(descent - (height - (ascent + descent)) / 2);
-  return {
-    width,
-    height,
-    baseline,
-    underlineTop: Math.round(baseline + UNDERLINE_BELOW_BASELINE * fontSize),
-    strikethroughTop: Math.round(baseline - STRIKETHROUGH_ABOVE_BASELINE * fontSize),
-    lineThickness: Math.max(1, Math.ceil(LINE_THICKNESS * fontSize)),
-  };
+  const width = Math.max(...PRINTABLE_ASCII.map((character) => context.measureText(character).width));
+  return { width: width * scale, ascent: fontBoundingBoxAscent * scale, descent: fontBoundingBoxDescent * scale, size };
 }
+
+/** x, y, width and height, from the top left of a cell. */
+type Rect = [x: number, y: number, width: number, height: number];
 
 /**
  * The characters of the sample that Ghostty draws as shapes instead of taking them from the font, so that they
- * meet the next cell: x, y, width and height inside the cell.
+ * meet the next cell.
  */
-function getShape(text: string, { width, height, lineThickness }: CellMetrics): [number, number, number, number] | null {
+function getShape(text: string, { width, height, boxThickness }: CellMetrics): Rect | null {
   const halfWidth = Math.round(width / 2);
   const halfHeight = Math.round(height / 2);
   switch (text) {
@@ -84,10 +69,44 @@ function getShape(text: string, { width, height, lineThickness }: CellMetrics): 
     case "▐":
       return [width - halfWidth, 0, halfWidth, height];
     case "─":
-      return [0, Math.floor((height - lineThickness) / 2), width, lineThickness];
+      return [0, Math.floor(Math.max(0, height - boxThickness) / 2), width, boxThickness];
     default:
       return null;
   }
+}
+
+/** How far a shape may reach out of its cell. Ghostty cuts it off there. */
+function getOverhang(length: number): number {
+  return Math.floor(length / 4);
+}
+
+/** Fills part of a cell, or of a cursor, whose top left is at `left` and `top`. */
+function fillShape(
+  context: CanvasRenderingContext2D,
+  cell: { left: number; top: number; width: number; height: number },
+  [x, y, width, height]: Rect
+) {
+  const startX = Math.max(x, -getOverhang(cell.width));
+  const startY = Math.max(y, -getOverhang(cell.height));
+  const endX = Math.min(x + width, cell.width + getOverhang(cell.width));
+  const endY = Math.min(y + height, cell.height + getOverhang(cell.height));
+  if (endX > startX && endY > startY) {
+    context.fillRect(cell.left + startX, cell.top + startY, endX - startX, endY - startY);
+  }
+}
+
+/** The top of an underline, or of an underline cursor: never so low that it would be cut off. */
+function getUnderlineTop({ height, underlinePosition, underlineThickness }: CellMetrics): number {
+  return Math.min(underlinePosition, Math.max(0, height + getOverhang(height) - underlineThickness));
+}
+
+function getBox(cell: ScreenCell, metrics: CellMetrics) {
+  return {
+    left: cell.x * metrics.width,
+    top: cell.y * metrics.height,
+    width: cell.width * metrics.width,
+    height: metrics.height,
+  };
 }
 
 function setPaint(context: CanvasRenderingContext2D, { color, alpha }: Paint) {
@@ -102,25 +121,29 @@ function drawCell(
   paints: { text: Paint; lines: Paint },
   getFont: (cell: ScreenCell) => string
 ) {
-  const left = cell.x * metrics.width;
-  const top = cell.y * metrics.height;
-  const width = cell.width * metrics.width;
+  const box = getBox(cell, metrics);
+  const { left, top, width } = box;
 
   setPaint(context, paints.lines);
-  if (cell.underline) context.fillRect(left, top + metrics.underlineTop, width, metrics.lineThickness);
+  if (cell.underline) fillShape(context, box, [0, getUnderlineTop(metrics), width, metrics.underlineThickness]);
+  if (cell.overline) {
+    const overlineTop = Math.max(metrics.overlinePosition, -getOverhang(metrics.height));
+    fillShape(context, box, [0, overlineTop, width, metrics.overlineThickness]);
+  }
   if (cell.text) {
     setPaint(context, paints.text);
     const shape = getShape(cell.text, metrics);
     if (shape) {
-      const [x, y, shapeWidth, shapeHeight] = shape;
-      context.fillRect(left + x, top + y, shapeWidth, shapeHeight);
+      fillShape(context, box, shape);
     } else {
       context.font = getFont(cell);
-      context.fillText(cell.text, left, top + metrics.baseline);
+      context.fillText(cell.text, left + metrics.textLeft, top + metrics.height - metrics.baseline);
     }
     setPaint(context, paints.lines);
   }
-  if (cell.strikethrough) context.fillRect(left, top + metrics.strikethroughTop, width, metrics.lineThickness);
+  if (cell.strikethrough) {
+    fillShape(context, box, [0, metrics.strikethroughPosition, width, metrics.strikethroughThickness]);
+  }
 }
 
 function drawCursor(
@@ -129,28 +152,34 @@ function drawCursor(
   metrics: CellMetrics,
   cursorStyle: PreviewOptions["cursorStyle"]
 ) {
-  const left = cell.x * metrics.width;
-  const top = cell.y * metrics.height;
-  const width = cell.width * metrics.width;
-  const { height } = metrics;
+  const { cursorThickness: thickness, cursorHeight: height } = metrics;
+  const cellBox = getBox(cell, metrics);
+  const { width } = cellBox;
+  // `adjust-cursor-height` leaves an underline alone. The others stay in the middle of the cell.
+  const spare = metrics.height - height;
+  const box = { ...cellBox, height, top: cellBox.top + spare - Math.trunc(spare / 2) };
   switch (cursorStyle) {
     case "bar":
       // Half over the cell before it, so it sits between the two characters.
-      context.fillRect(left - Math.ceil(CURSOR_THICKNESS / 2), top, CURSOR_THICKNESS, height);
+      fillShape(context, box, [-Math.ceil(thickness / 2), 0, thickness, height]);
       break;
     case "underline":
-      context.fillRect(left, top + metrics.underlineTop, width, CURSOR_THICKNESS);
+      fillShape(context, cellBox, [0, getUnderlineTop(metrics), width, thickness]);
       break;
     case "block_hollow":
-      context.fillRect(left, top, width, CURSOR_THICKNESS);
-      context.fillRect(left, top + height - CURSOR_THICKNESS, width, CURSOR_THICKNESS);
+      if (2 * thickness >= Math.min(width, height)) {
+        fillShape(context, box, [0, 0, width, height]);
+        break;
+      }
+      fillShape(context, box, [0, 0, width, thickness]);
+      fillShape(context, box, [0, height - thickness, width, thickness]);
       // The sides leave the corners out, which would show twice as strong with `cursor-opacity`.
-      for (const x of [left, left + width - CURSOR_THICKNESS]) {
-        context.fillRect(x, top + CURSOR_THICKNESS, CURSOR_THICKNESS, height - 2 * CURSOR_THICKNESS);
+      for (const x of [0, width - thickness]) {
+        fillShape(context, box, [x, thickness, thickness, height - 2 * thickness]);
       }
       break;
     default:
-      context.fillRect(left, top, width, height);
+      fillShape(context, box, [0, 0, width, height]);
   }
 }
 
@@ -165,6 +194,7 @@ const EMPTY_CELL: Omit<ScreenCell, "x" | "y"> = {
   faint: false,
   underline: false,
   strikethrough: false,
+  overline: false,
   inverse: false,
   highlight: null,
 };
@@ -190,15 +220,16 @@ export function drawPreview(
   const fontSize = options.fontSize * scale;
   const getFont = ({ bold, italic }: Pick<ScreenCell, "bold" | "italic">) =>
     `${italic ? "italic " : ""}${bold ? "bold " : ""}${fontSize}px ${options.fontFamily}`;
-  context.font = getFont({ bold: false, italic: false });
-  const metrics = measureCell(context, fontSize);
+  const metrics = getCellMetrics(measureFace(context, options.fontFamily, fontSize), options.metrics);
 
   // At least one cell, cut off if need be, so there is always a picture of the current config.
   const cols = Math.max(1, Math.floor(width / metrics.width));
   const rows = Math.max(1, Math.floor(height / metrics.height));
 
   const { colors, cursorStyle } = options;
-  const { cells, cursor } = readScreen(ghostty, getText(cols, rows), cols, rows);
+  const sampleCols = Math.min(cols, MAX_SAMPLE_COLS);
+  const sampleRows = Math.min(rows, MAX_SAMPLE_ROWS);
+  const { cells, cursor } = readScreen(ghostty, getText(sampleCols, sampleRows), sampleCols, sampleRows);
   const cursorCell =
     cursor && (cells.find(({ x, y }) => x === cursor.x && y === cursor.y) ?? { ...EMPTY_CELL, ...cursor });
 

@@ -2,7 +2,7 @@ import type { Ghostty } from 'ghostty-web';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadEngine } from '@/test/load-engine';
 import { generateDemoContent } from './demo-content';
-import { highlight, readScreen, type Screen } from './preview-screen';
+import { highlight, OVERLINE, readScreen, type Screen } from './preview-screen';
 
 const textOf = (screen: Screen) => screen.cells.map((cell) => cell.text).join('');
 
@@ -31,7 +31,7 @@ describe('readScreen', () => {
     ['strikethrough', 9],
     ['inverse', 7],
   ] as const)('reads %s text', (style, code) => {
-    const plain = { bold: false, faint: false, italic: false, underline: false, strikethrough: false, inverse: false };
+    const plain = { bold: false, faint: false, italic: false, underline: false, strikethrough: false, overline: false, inverse: false };
 
     expect(read(`\x1b[${code}ma`).cells).toEqual([expect.objectContaining({ ...plain, [style]: true })]);
   });
@@ -62,6 +62,16 @@ describe('readScreen', () => {
 
     expect(cells.map((cell) => cell.foreground)).toEqual(indexes);
     expect(cells.map((cell) => cell.background)).toEqual([...indexes].reverse());
+  });
+
+  it('reads the mark for an overline, also on a blank cell, and takes it for no color', () => {
+    const { cells } = read(`${OVERLINE}a \x1b[0mb`);
+
+    expect(cells.map(({ x, overline, background }) => ({ x, overline, background }))).toEqual([
+      { x: 0, overline: true, background: null },
+      { x: 1, overline: true, background: null },
+      { x: 2, overline: false, background: null },
+    ]);
   });
 
   it('reads the marks for highlighted text', () => {

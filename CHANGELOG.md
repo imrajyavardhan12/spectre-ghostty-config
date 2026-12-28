@@ -14,7 +14,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - The preview shows 12 more settings: `cursor-text`, `cursor-opacity`, `bold-color`, `faint-opacity`, `minimum-contrast`, `background-opacity-cells`, the four search colors, `palette-generate` and `palette-harmonious`. It also shows colors 16 to 255 of `palette`, and the hollow block cursor.
-- The preview's sample has the extended palette, search matches, text on a background color, and text under the cursor.
+- The preview shows 12 `adjust-*` settings: the width and height of a cell, the baseline, the position and thickness of underlines, strikethroughs and overlines, the thickness of box lines, and the thickness and height of the cursor.
+- The preview's sample has an overline, the extended palette, search matches, text on a background color, and text under the cursor.
 
 ### Changed
 
@@ -24,6 +25,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - `cell-foreground` and `cell-background` take the colors of each cell in the preview, not the window's.
 - The palette editor shows Ghostty's own colors where none is set. It showed another palette, with `#cc0000` as red instead of `#cc6666`.
+- A `font-family` whose name CSS reserves, such as `default`, no longer keeps the preview from using its fonts.
 - The preview draws with JetBrains Mono, Ghostty's own font, when no font is set, and falls back to it for a font that isn't installed. It used the browser's default monospace font, often Courier.
 
 ## [0.8.0] - 2026-12-27
