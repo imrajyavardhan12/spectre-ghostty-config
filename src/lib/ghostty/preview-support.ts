@@ -7,6 +7,15 @@
  */
 const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["font-family", null],
+  ["font-family-bold", null],
+  ["font-family-italic", null],
+  ["font-family-bold-italic", null],
+  ["font-style-bold", "Only false is shown. The preview doesn't look for a style by its name."],
+  ["font-style-italic", "Only false is shown. The preview doesn't look for a style by its name."],
+  ["font-style-bold-italic", "Only false is shown. The preview doesn't look for a style by its name."],
+  ["font-synthetic-style", "It only matters for a font that doesn't come in bold or italic."],
+  ["font-feature", "The preview's JetBrains Mono only has calt and frac. Fonts on your computer have all of theirs."],
+  ["font-codepoint-map", "The sample has letters, numbers and common symbols."],
   ["font-size", null],
   ["theme", "The preview shows Ghostty's built-in themes, not theme files."],
   ["background", null],
@@ -30,6 +39,7 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["palette", null],
   ["palette-generate", "It needs a theme or a palette color to start from."],
   ["palette-harmonious", "It only changes light themes, with the extended palette generated."],
+  ["font-shaping-break", "The cursor sits on a ligature, in the last line of the sample."],
   ["adjust-cell-width", null],
   ["adjust-cell-height", null],
   ["adjust-font-baseline", null],

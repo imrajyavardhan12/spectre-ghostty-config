@@ -5,30 +5,30 @@ describe('config mapper', () => {
   describe('mapConfigToTerminalOptions', () => {
     it("draws with Ghostty's own font when font-family is unset or empty", () => {
       for (const value of [undefined, '', ['', '   ']]) {
-        expect(mapConfigToTerminalOptions({ 'font-family': value }).fontFamily).toBe('"JetBrains Mono", monospace');
+        expect(mapConfigToTerminalOptions({ 'font-family': value }).fonts.kinds.regular.families).toEqual([]);
       }
     });
 
-    it("keeps Ghostty's own font as the backup for the chosen ones", () => {
+    it('keeps the chosen fonts in order', () => {
       const options = mapConfigToTerminalOptions({
         'font-family': ['Fira Code', 'Symbols Nerd Font'],
       });
 
-      expect(options.fontFamily).toBe('"Fira Code", "Symbols Nerd Font", "JetBrains Mono", monospace');
+      expect(options.fonts.kinds.regular.families).toEqual(['"Fira Code"', '"Symbols Nerd Font"']);
     });
 
     it('quotes names that mean something else to CSS, which would ignore the whole font', () => {
       for (const name of ['default', 'inherit', 'initial', 'unset', 'revert']) {
-        expect(mapConfigToTerminalOptions({ 'font-family': name }).fontFamily).toBe(`"${name}", "JetBrains Mono", monospace`);
+        expect(mapConfigToTerminalOptions({ 'font-family': name }).fonts.kinds.regular.families).toEqual([`"${name}"`]);
       }
-      expect(mapConfigToTerminalOptions({ 'font-family': 'monospace' }).fontFamily).toBe('monospace, "JetBrains Mono", monospace');
+      expect(mapConfigToTerminalOptions({ 'font-family': 'monospace' }).fonts.kinds.regular.families).toEqual(['monospace']);
     });
 
     it('reads a single font-family value as one name', () => {
       // Unquoted, a name starting with a digit isn't valid CSS and the canvas would ignore the whole font.
       const options = mapConfigToTerminalOptions({ 'font-family': '0xProto' });
 
-      expect(options.fontFamily).toBe('"0xProto", "JetBrains Mono", monospace');
+      expect(options.fonts.kinds.regular.families).toEqual(['"0xProto"']);
     });
 
     it('maps font size and cursor behavior', () => {
@@ -69,7 +69,7 @@ describe('config mapper', () => {
       const withUnmapped = getPreviewSignature(
         {
           'font-size': 14,
-          'font-style': 'Bold',
+          'font-thicken': true,
           'scrollback-limit-bytes': 100_000_000,
           keybind: ['ctrl+a=new_tab'],
         },
@@ -84,6 +84,8 @@ describe('config mapper', () => {
 
       expect(getPreviewSignature({ 'font-size': 16 })).not.toBe(base);
       expect(getPreviewSignature({ 'font-family': 'Fira Code' })).not.toBe(base);
+      expect(getPreviewSignature({ 'font-style-bold': 'false' })).not.toBe(base);
+      expect(getPreviewSignature({ 'font-feature': ['-calt'] })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-style': 'bar' })).not.toBe(base);
       expect(getPreviewSignature({ 'cursor-style-blink': false })).not.toBe(base);
       expect(getPreviewSignature({ background: '#111111' })).not.toBe(base);

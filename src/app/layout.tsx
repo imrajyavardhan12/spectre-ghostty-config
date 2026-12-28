@@ -17,6 +17,14 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
 });
 
+// Only the preview has text in italics, so other pages don't load it ahead of time.
+const jetbrainsMonoItalic = JetBrains_Mono({
+  subsets: ["latin"],
+  style: "italic",
+  variable: "--font-jetbrains-mono-italic",
+  preload: false,
+});
+
 export const metadata: Metadata = {
   title: "Spectre - Ghostty Config Generator",
   description:
@@ -47,7 +55,10 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en" className="dark" data-scroll-behavior="smooth" suppressHydrationWarning>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`} suppressHydrationWarning>
+      <body
+        className={`${inter.variable} ${jetbrainsMono.variable} ${jetbrainsMonoItalic.variable} font-sans antialiased`}
+        suppressHydrationWarning
+      >
         <StoreProvider>
           {children}
           <Toaster />

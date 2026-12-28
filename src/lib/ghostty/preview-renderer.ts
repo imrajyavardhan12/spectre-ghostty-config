@@ -7,7 +7,10 @@ import {
   getShownBackground,
   type Paint,
 } from "./preview-colors";
-import { getCellMetrics, type CellMetrics, type FaceMetrics } from "./preview-metrics";
+import { createFaceFinder, type PreviewFace } from "./preview-faces";
+import { getCellMetrics, type CellMetrics } from "./preview-metrics";
+import { getCssFont, withCanvasProbe } from "./preview-probe";
+import { splitIntoRuns, type Run } from "./preview-runs";
 import { readScreen, type ScreenCell } from "./preview-screen";
 
 /**
@@ -28,24 +31,6 @@ export interface PreviewDrawing {
 // them, which would only be empty and take the engine long and a lot of memory.
 const MAX_SAMPLE_COLS = 200;
 const MAX_SAMPLE_ROWS = 100;
-
-const PRINTABLE_ASCII = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
-
-// Browsers round a font's height to whole pixels, which would make a row a pixel too tall at some sizes.
-const MEASURED_SIZE = 1000;
-
-/**
- * A font's lengths at this size, not rounded. A canvas doesn't tell a font's line gap, which Ghostty adds to the
- * height. JetBrains Mono has none, like most fonts made for terminals.
- */
-export function measureFace(context: CanvasRenderingContext2D, fontFamily: string, size: number): FaceMetrics {
-  context.font = `${MEASURED_SIZE}px ${fontFamily}`;
-  const scale = size / MEASURED_SIZE;
-  const { fontBoundingBoxAscent, fontBoundingBoxDescent } = context.measureText("M");
-  // The widest character counts, so a font that isn't monospaced still fits.
-  const width = Math.max(...PRINTABLE_ASCII.map((character) => context.measureText(character).width));
-  return { width: width * scale, ascent: fontBoundingBoxAscent * scale, descent: fontBoundingBoxDescent * scale, size };
-}
 
 /** x, y, width and height, from the top left of a cell. */
 type Rect = [x: number, y: number, width: number, height: number];
@@ -114,38 +99,6 @@ function setPaint(context: CanvasRenderingContext2D, { color, alpha }: Paint) {
   context.globalAlpha = alpha;
 }
 
-function drawCell(
-  context: CanvasRenderingContext2D,
-  cell: ScreenCell,
-  metrics: CellMetrics,
-  paints: { text: Paint; lines: Paint },
-  getFont: (cell: ScreenCell) => string
-) {
-  const box = getBox(cell, metrics);
-  const { left, top, width } = box;
-
-  setPaint(context, paints.lines);
-  if (cell.underline) fillShape(context, box, [0, getUnderlineTop(metrics), width, metrics.underlineThickness]);
-  if (cell.overline) {
-    const overlineTop = Math.max(metrics.overlinePosition, -getOverhang(metrics.height));
-    fillShape(context, box, [0, overlineTop, width, metrics.overlineThickness]);
-  }
-  if (cell.text) {
-    setPaint(context, paints.text);
-    const shape = getShape(cell.text, metrics);
-    if (shape) {
-      fillShape(context, box, shape);
-    } else {
-      context.font = getFont(cell);
-      context.fillText(cell.text, left + metrics.textLeft, top + metrics.height - metrics.baseline);
-    }
-    setPaint(context, paints.lines);
-  }
-  if (cell.strikethrough) {
-    fillShape(context, box, [0, metrics.strikethroughPosition, width, metrics.strikethroughThickness]);
-  }
-}
-
 function drawCursor(
   context: CanvasRenderingContext2D,
   cell: ScreenCell,
@@ -199,47 +152,166 @@ const EMPTY_CELL: Omit<ScreenCell, "x" | "y"> = {
   highlight: null,
 };
 
-/**
- * Draws on `canvas`, filling a box of this size in CSS pixels. `getText` gets the size of the screen that fits.
- * Returns null when the box has no size, as while the pane is opening.
- */
-export function drawPreview(
-  canvas: HTMLCanvasElement,
+interface Layout {
+  width: number;
+  height: number;
+  fontSize: number;
+  cols: number;
+  rows: number;
+  metrics: CellMetrics;
+  cells: ScreenCell[];
+  cursorCell: ScreenCell | null;
+  runs: LaidOutRun[];
+}
+
+interface LaidOutRun extends Run {
+  /** What to add between its characters so that each starts at its cell, or null to draw them one by one. */
+  letterSpacing: number | null;
+  /** The cell with the glyph of a ligature, where that matters. */
+  ligatureCell: ScreenCell | null;
+}
+
+/** Everything that stays the same while the cursor blinks. */
+function layOut(
   ghostty: Ghostty,
-  options: PreviewOptions,
-  box: { width: number; height: number },
+  { fonts, colors, metrics: modifiers }: PreviewOptions,
+  { width, height, fontSize }: { width: number; height: number; fontSize: number },
   getText: (cols: number, rows: number) => string
-): PreviewDrawing | null {
-  if (box.width <= 0 || box.height <= 0) return null;
-  const scale = window.devicePixelRatio || 1;
-  const width = Math.round(box.width * scale);
-  const height = Math.round(box.height * scale);
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("This browser can't draw on a canvas.");
+): Layout {
+  return withCanvasProbe(fonts.features, (probe) => {
+    const faces = createFaceFinder(fonts, probe);
+    const { main } = faces;
+    const metrics = getCellMetrics(
+      { width: main.width * fontSize, ascent: main.ascent * fontSize, descent: main.descent * fontSize, size: fontSize },
+      modifiers
+    );
 
-  const fontSize = options.fontSize * scale;
-  const getFont = ({ bold, italic }: Pick<ScreenCell, "bold" | "italic">) =>
-    `${italic ? "italic " : ""}${bold ? "bold " : ""}${fontSize}px ${options.fontFamily}`;
-  const metrics = getCellMetrics(measureFace(context, options.fontFamily, fontSize), options.metrics);
+    // At least one cell, cut off if need be, so there is always a picture of the current config.
+    const cols = Math.max(1, Math.floor(width / metrics.width));
+    const rows = Math.max(1, Math.floor(height / metrics.height));
 
-  // At least one cell, cut off if need be, so there is always a picture of the current config.
-  const cols = Math.max(1, Math.floor(width / metrics.width));
-  const rows = Math.max(1, Math.floor(height / metrics.height));
+    const sampleCols = Math.min(cols, MAX_SAMPLE_COLS);
+    const sampleRows = Math.min(rows, MAX_SAMPLE_ROWS);
+    const { cells, cursor } = readScreen(ghostty, getText(sampleCols, sampleRows), sampleCols, sampleRows);
+    const cursorCell =
+      cursor && (cells.find(({ x, y }) => x === cursor.x && y === cursor.y) ?? { ...EMPTY_CELL, ...cursor });
 
-  const { colors, cursorStyle } = options;
-  const sampleCols = Math.min(cols, MAX_SAMPLE_COLS);
-  const sampleRows = Math.min(rows, MAX_SAMPLE_ROWS);
-  const { cells, cursor } = readScreen(ghostty, getText(sampleCols, sampleRows), sampleCols, sampleRows);
-  const cursorCell =
-    cursor && (cells.find(({ x, y }) => x === cursor.x && y === cursor.y) ?? { ...EMPTY_CELL, ...cursor });
+    const monospaced = new Map<PreviewFace, boolean>();
+    const isMonospaced = (face: PreviewFace) => {
+      if (!monospaced.has(face)) monospaced.set(face, probe.measure(face.family, face.style).isMonospaced);
+      return monospaced.get(face)!;
+    };
+    const getSpacing = ({ face, cells: joined }: Run) => {
+      const own = probe.getWidth(face, face.scale * fontSize, joined.map(({ text }) => text).join(""));
+      return metrics.width - own / joined.length;
+    };
+    const layOutRun = (run: Run): LaidOutRun[] => {
+      const oneByOne = { ...run, letterSpacing: null, ligatureCell: null };
+      if (run.cells.length < 2) return [oneByOne];
+      // In a font that isn't monospaced, the characters of a run would leave their cells.
+      if (run.cells.some((cell) => cell.width !== 1) || !isMonospaced(run.face)) return [oneByOne];
 
-  // Setting the size clears the canvas and resets the context.
-  canvas.width = width;
-  canvas.height = height;
-  canvas.style.width = `${width / scale}px`;
-  canvas.style.height = `${height / scale}px`;
+      const characters = run.cells.map(({ text }) => text);
+      const isAtCursor = cursorCell !== null && run.cells.includes(cursorCell);
+      if (!isAtCursor && probe.canSpace(run.face, characters)) return [{ ...oneByOne, letterSpacing: getSpacing(run) }];
 
-  const paint = (cursorShown: boolean) => {
+      let start = 0;
+      return probe.splitLigatures(run.face, characters).map((group): LaidOutRun => {
+        const part = { ...oneByOne, cells: run.cells.slice(start, start + group.length) };
+        start += group.length;
+        if (group.length === 1) return part;
+        return {
+          ...part,
+          // One that spacing would break is drawn as it is.
+          letterSpacing: probe.canSpace(run.face, group) ? getSpacing(part) : 0,
+          ligatureCell: part.cells[probe.findLigatureGlyph(run.face, group)],
+        };
+      });
+    };
+
+    const runs = splitIntoRuns(
+      cells.map((cell) => ({
+        cell,
+        face: faces.find(cell),
+        paints: getCellForeground(cell, colors),
+        isShape: getShape(cell.text, metrics) !== null,
+      })),
+      fonts.breaksAtCursor ? cursor : null
+    ).flatMap(layOutRun);
+    return { width, height, fontSize, cols, rows, metrics, cells, cursorCell, runs };
+  });
+}
+
+function createPainter(
+  canvas: HTMLCanvasElement,
+  context: CanvasRenderingContext2D,
+  { colors, cursorStyle }: PreviewOptions,
+  { width, height, fontSize, metrics, cells, cursorCell, runs }: Layout
+): PreviewDrawing["paint"] {
+  let canSynthesize = true;
+  const setFont = (next: PreviewFace) => {
+    if (next.canSynthesize !== canSynthesize) {
+      canSynthesize = next.canSynthesize;
+      canvas.style.fontSynthesis = canSynthesize ? "" : "none";
+      // The canvas would keep what it had if its font stayed the same.
+      context.font = "1px serif";
+    }
+    context.font = getCssFont(next.style, next.scale * fontSize, next.family);
+  };
+
+  const drawText = ({ cells: [first, ...rest], face, letterSpacing }: LaidOutRun) => {
+    const top = first.y * metrics.height + metrics.height - metrics.baseline;
+    setFont(face);
+    if (letterSpacing === null) {
+      for (const cell of [first, ...rest]) context.fillText(cell.text, cell.x * metrics.width + metrics.textLeft, top);
+      return;
+    }
+    // Ligatures only form in text drawn in one go.
+    context.letterSpacing = `${letterSpacing}px`;
+    context.fillText([first, ...rest].map(({ text }) => text).join(""), first.x * metrics.width + metrics.textLeft, top);
+    context.letterSpacing = "0px";
+  };
+
+  const drawRun = (run: LaidOutRun, paints: Run["paints"]) => {
+    setPaint(context, paints.lines);
+    for (const cell of run.cells) {
+      const cellBox = getBox(cell, metrics);
+      if (cell.underline) {
+        fillShape(context, cellBox, [0, getUnderlineTop(metrics), cellBox.width, metrics.underlineThickness]);
+      }
+      if (cell.overline) {
+        const overlineTop = Math.max(metrics.overlinePosition, -getOverhang(metrics.height));
+        fillShape(context, cellBox, [0, overlineTop, cellBox.width, metrics.overlineThickness]);
+      }
+    }
+    const [first] = run.cells;
+    if (first.text) {
+      setPaint(context, paints.text);
+      const shape = getShape(first.text, metrics);
+      if (shape) fillShape(context, getBox(first, metrics), shape);
+      else drawText(run);
+      setPaint(context, paints.lines);
+    }
+    for (const cell of run.cells) {
+      if (!cell.strikethrough) continue;
+      const cellBox = getBox(cell, metrics);
+      fillShape(context, cellBox, [0, metrics.strikethroughPosition, cellBox.width, metrics.strikethroughThickness]);
+    }
+  };
+
+  /** Draws a run with a block cursor on one of its cells. A ligature gets its color from the cell that holds it. */
+  const drawRunAtCursor = (run: LaidOutRun, cursor: ScreenCell, cursorText: Paint) => {
+    if (run.ligatureCell) {
+      drawRun(run, { ...run.paints, text: run.ligatureCell === cursor ? cursorText : run.paints.text });
+      return;
+    }
+    for (const cell of run.cells) {
+      const paints = cell === cursor ? { text: cursorText, lines: cursorText } : run.paints;
+      drawRun({ ...run, cells: [cell], letterSpacing: null }, paints);
+    }
+  };
+
+  return (cursorShown) => {
     setPaint(context, { color: getShownBackground(colors), alpha: 1 });
     context.fillRect(0, 0, width, height);
     // Every background first: a glyph can reach into the cell beside it.
@@ -259,16 +331,47 @@ export function drawPreview(
     // A block goes behind the text, which takes a color of its own there. The others go in front.
     const isBlock = cursorStyle === "block";
     if (isBlock) putCursor();
-    for (const cell of cells) {
-      const paints =
-        isBlock && cell === shownCursor?.cell
-          ? { text: shownCursor.text, lines: shownCursor.text }
-          : getCellForeground(cell, colors);
-      drawCell(context, cell, metrics, paints, getFont);
+    for (const run of runs) {
+      if (isBlock && shownCursor && run.cells.includes(shownCursor.cell)) {
+        drawRunAtCursor(run, shownCursor.cell, shownCursor.text);
+      } else {
+        drawRun(run, run.paints);
+      }
     }
     if (!isBlock) putCursor();
   };
-  paint(true);
+}
 
-  return { cols, rows, paint };
+/**
+ * Draws on `canvas`, filling a box of this size in CSS pixels. `getText` gets the size of the screen that fits.
+ * Returns null when the box has no size, as while the pane is opening.
+ */
+export function drawPreview(
+  canvas: HTMLCanvasElement,
+  ghostty: Ghostty,
+  options: PreviewOptions,
+  box: { width: number; height: number },
+  getText: (cols: number, rows: number) => string
+): PreviewDrawing | null {
+  if (box.width <= 0 || box.height <= 0) return null;
+  const scale = window.devicePixelRatio || 1;
+  const width = Math.round(box.width * scale);
+  const height = Math.round(box.height * scale);
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("This browser can't draw on a canvas.");
+
+  const layout = layOut(ghostty, options, { width, height, fontSize: options.fontSize * scale }, getText);
+
+  // Setting the size clears the canvas and resets the context.
+  canvas.width = width;
+  canvas.height = height;
+  canvas.style.width = `${width / scale}px`;
+  canvas.style.height = `${height / scale}px`;
+  // A canvas takes these from its element, at the moment its font is set.
+  canvas.style.fontFeatureSettings = options.fonts.features;
+  canvas.style.fontSynthesis = "";
+
+  const paint = createPainter(canvas, context, options, layout);
+  paint(true);
+  return { cols: layout.cols, rows: layout.rows, paint };
 }

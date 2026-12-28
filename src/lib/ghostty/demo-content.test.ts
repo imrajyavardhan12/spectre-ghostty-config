@@ -36,8 +36,8 @@ describe("generateDemoContent", () => {
   });
 
   it.each([
-    ["wide", 60, 6],
-    ["compact", 36, 7],
+    ["wide", 60, 7],
+    ["compact", 36, 8],
   ])("leaves lines out of the %s sample rather than scrolling its top away", (_, cols, fewest) => {
     const everything = visibleLines(generateDemoContent("Nord", "macos", cols));
     const fitted = (rows: number) => visibleLines(generateDemoContent("Nord", "macos", cols, rows));
@@ -52,13 +52,13 @@ describe("generateDemoContent", () => {
       // What the settings change stays, in order, down to the prompt with the cursor.
       const text = lines.join("\n");
       expect(text.includes("▀".repeat(24)), `${rows} rows`).toBe(rows >= fewest + 5);
-      expect(text, `${rows} rows`).toMatch(/███[^]*Underline[^]*Selected[^]*\n {2}user@ghostty:~\$ exit$/);
+      expect(text, `${rows} rows`).toMatch(/███[^]*Underline[^]*Selected[^]*\n {2}user@ghostty:~\$ \[ a != b \]$/);
     }
 
     // Then the text styles go, then the prompt, and the palette never does.
     const [normal, bright, ...rest] = fitted(fewest - 1);
     expect([normal, bright].every((line) => line.includes("███"))).toBe(true);
-    expect(rest).toEqual(["  user@ghostty:~$ exit"]);
+    expect(rest).toEqual(["  user@ghostty:~$ [ a != b ]"]);
     expect(fitted(2)).toEqual([normal, bright]);
   });
 

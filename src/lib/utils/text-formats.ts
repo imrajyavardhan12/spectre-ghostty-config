@@ -88,15 +88,23 @@ function parseCodepoint(text: string): number | null {
 }
 
 /** `U+1234`, `U+1234-U+5678`, or several separated by commas. A list that ends with a range may end with a comma. */
-function areCodepointRanges(text: string): boolean {
-  if (text === "") return true;
+function parseCodepointRanges(text: string): [first: number, last: number][] | null {
+  if (text === "") return [];
   const ranges = text.split(",");
   if (ranges.length > 1 && trimSpaces(ranges[ranges.length - 1]) === "" && ranges[ranges.length - 2].includes("-")) ranges.pop();
-  return ranges.every((range) => {
+  const parsed = ranges.map((range): [number, number] | null => {
     const ends = range.split("-").map((end) => parseCodepoint(trimSpaces(end)));
-    if (ends.length > 2 || ends.includes(null)) return false;
-    return ends.length === 1 || ends[0]! <= ends[1]!;
+    const [first, last = first] = ends;
+    return ends.length > 2 || first === null || last === null || first > last ? null : [first, last];
   });
+  return parsed.every((range) => range !== null) ? parsed : null;
+}
+
+/** `U+2500-U+257F=Font Name`, or null when Ghostty can't read it. */
+export function parseCodepointMapEntry(text: string): { ranges: [first: number, last: number][]; value: string } | null {
+  const [codepoints, value] = splitAssignment(text) ?? [];
+  const ranges = codepoints === undefined ? null : parseCodepointRanges(codepoints);
+  return ranges && { ranges, value: value! };
 }
 
 /** A replacement that starts with `U+` must be a codepoint; anything else is text. */
@@ -186,13 +194,13 @@ const FORMATS: [options: string[], check: Check][] = [
   ],
   [
     ["font-codepoint-map"],
-    format((text) => areCodepointRanges(splitAssignment(text)?.[0] ?? "?"), `${CODEPOINTS_MESSAGE}, then = and a font name.`),
+    format((text) => parseCodepointMapEntry(text) !== null, `${CODEPOINTS_MESSAGE}, then = and a font name.`),
   ],
   [
     ["clipboard-codepoint-map"],
     format((text) => {
-      const [ranges, replacement] = splitAssignment(text) ?? ["?", ""];
-      return areCodepointRanges(ranges) && isClipboardReplacement(replacement);
+      const entry = parseCodepointMapEntry(text);
+      return entry !== null && isClipboardReplacement(entry.value);
     }, `${CODEPOINTS_MESSAGE}, then = and the replacement: text, or a codepoint such as U+002D.`),
   ],
   [["theme"], format((text) => readThemeValue(text) !== null, "For a light and a dark theme, use light:First Theme,dark:Second Theme.")],

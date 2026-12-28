@@ -90,7 +90,7 @@ describe('GhosttyPreview lifecycle', () => {
       Reflect.deleteProperty(document, 'fonts');
       resetGhosttyFont();
     });
-    const stubFontLoad = (load: () => Promise<unknown>) => {
+    const stubFontLoad = (load: (font: string) => Promise<unknown>) => {
       const spy = vi.fn(load);
       Object.defineProperty(document, 'fonts', { value: { load: spy }, configurable: true });
       return spy;
@@ -98,11 +98,15 @@ describe('GhosttyPreview lifecycle', () => {
 
     it('draws only once the font has loaded', async () => {
       let finish: (faces: unknown[]) => void = () => {};
-      const load = stubFontLoad(() => new Promise((resolve) => { finish = resolve; }));
+      const loading = new Promise((resolve) => { finish = resolve; });
+      const load = stubFontLoad(() => loading);
       render(<GhosttyPreview />);
       await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 
-      expect(load).toHaveBeenCalledWith(expect.stringContaining('"JetBrains Mono"'));
+      expect(load.mock.calls).toEqual([
+        ['16px "JetBrains Mono", monospace'],
+        ['italic 16px "JetBrains Mono", monospace'],
+      ]);
       expect(mocks.drawings).toHaveLength(0);
 
       await act(async () => finish([{}]));
@@ -113,7 +117,8 @@ describe('GhosttyPreview lifecycle', () => {
       vi.useFakeTimers();
       try {
         let finish: (faces: unknown[]) => void = () => {};
-        stubFontLoad(() => new Promise((resolve) => { finish = resolve; }));
+        const loading = new Promise((resolve) => { finish = resolve; });
+        stubFontLoad(() => loading);
         render(<GhosttyPreview />);
         const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
 
@@ -124,6 +129,25 @@ describe('GhosttyPreview lifecycle', () => {
 
         await act(async () => finish([{}]));
         await settle(5000);
+        expect(mocks.drawings).toHaveLength(2);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('draws again for the late font while its italics hang', async () => {
+      vi.useFakeTimers();
+      try {
+        let finish: (faces: unknown[]) => void = () => {};
+        const loading = new Promise((resolve) => { finish = resolve; });
+        stubFontLoad((font) => (font.startsWith('italic') ? new Promise(() => {}) : loading));
+        render(<GhosttyPreview />);
+        const settle = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+
+        await settle(FONT_WAIT_MS);
+        expect(mocks.drawings).toHaveLength(1);
+        await act(async () => finish([{}]));
+        await settle(0);
         expect(mocks.drawings).toHaveLength(2);
       } finally {
         vi.useRealTimers();
@@ -331,7 +355,7 @@ describe('GhosttyPreview lifecycle', () => {
 
     act(() => {
       useConfigStore.getState().setValue('scrollback-limit-bytes', 100_000_000);
-      useConfigStore.getState().setValue('font-style', 'Bold');
+      useConfigStore.getState().setValue('font-thicken', true);
       useConfigStore.getState().setValue('keybind', ['ctrl+a=new_tab']);
     });
     expect(mocks.drawings).toHaveLength(1);

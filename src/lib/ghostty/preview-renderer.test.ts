@@ -2,8 +2,32 @@ import type { Ghostty } from 'ghostty-web';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { loadEngine } from '@/test/load-engine';
 import { mapConfigToTerminalOptions } from './config-mapper';
-import { drawPreview, measureFace } from './preview-renderer';
+import type { CanvasProbe } from './preview-probe';
+import { drawPreview } from './preview-renderer';
 import { OVERLINE } from './preview-screen';
+
+// Fonts with JetBrains Mono's proportions: 0.6 wide, 1.02 up, 0.3 down. "Narrow" isn't monospaced, and "Tall" looks
+// half as big. "!=", "=>" and "->" are ligatures, and
+// letter spacing breaks the last one.
+const probe: CanvasProbe = {
+  hasCharacter: () => true,
+  // Rounded to whole pixels for each character, as browsers do on some screens.
+  getWidth: (_, size, text) => Math.round(size * 0.6) * text.length,
+  hasStyle: (family) => family !== '"Monaco"',
+  measure: (family) => ({
+    ascent: 1.02, descent: 0.3, width: 0.6, asciiHeight: 1, ideographWidth: null,
+    xHeight: family === '"Tall"' ? 0.275 : 0.55,
+    isMonospaced: family !== '"Narrow"',
+  }),
+  canSpace: (_, characters) => !characters.join('').includes('->'),
+  splitLigatures: (_, characters) =>
+    (characters.join('').match(/!=|=>|->|./g) ?? []).map((group) => [...group]),
+  findLigatureGlyph: (_, characters) => characters.length - 1,
+};
+vi.mock('./preview-probe', async (original) => ({
+  ...(await original<typeof import('./preview-probe')>()),
+  withCanvasProbe: (_: string, ask: (canvasProbe: CanvasProbe) => unknown) => ask(probe),
+}));
 
 interface Drawn {
   call: 'rect' | 'text';
@@ -11,44 +35,30 @@ interface Drawn {
   color: string;
   alpha: number;
   font: string;
+  /** Whether the browser may make up a style, when it draws text. */
+  synthesis?: string;
+  spacing?: string;
 }
 
-/**
- * A canvas that keeps what is drawn on it. Its font has JetBrains Mono's proportions: 0.6 wide, 1.02 up, 0.3 down.
- * Like a browser it rounds the height.
- */
+/** A canvas that keeps what is drawn on it. */
 function fakeCanvas() {
   const drawn: Drawn[] = [];
   const context = {
     font: '',
     fillStyle: '',
     globalAlpha: 1,
-    measureText() {
-      const size = Number(/([\d.]+)px/.exec(this.font)?.[1]);
-      return { width: size * 0.6, fontBoundingBoxAscent: Math.round(size * 1.02), fontBoundingBoxDescent: Math.round(size * 0.3) };
-    },
+    letterSpacing: '0px',
     fillRect(...args: number[]) {
       drawn.push({ call: 'rect', args, color: this.fillStyle, alpha: this.globalAlpha, font: this.font });
     },
     fillText(...args: unknown[]) {
-      drawn.push({ call: 'text', args, color: this.fillStyle, alpha: this.globalAlpha, font: this.font });
+      const synthesis = canvas.style.fontSynthesis;
+      drawn.push({ call: 'text', args, color: this.fillStyle, alpha: this.globalAlpha, font: this.font, ...(synthesis && { synthesis }), ...(this.letterSpacing !== '0px' && { spacing: this.letterSpacing }) });
     },
   };
   const canvas = { width: 0, height: 0, style: {} as Record<string, string>, getContext: () => context };
-  return { canvas: canvas as unknown as HTMLCanvasElement, context: context as unknown as CanvasRenderingContext2D, drawn };
+  return { canvas: canvas as unknown as HTMLCanvasElement, drawn };
 }
-
-describe('measureFace', () => {
-  it("gives a font's lengths without the rounding of the browser", () => {
-    const { context } = fakeCanvas();
-
-    const face = measureFace(context, '"JetBrains Mono"', 26);
-    expect(face.width).toBeCloseTo(15.6);
-    expect(face.ascent).toBeCloseTo(26.52);
-    expect(face.descent).toBeCloseTo(7.8);
-    expect(face.size).toBe(26);
-  });
-});
 
 describe('drawPreview', () => {
   let ghostty: Ghostty;
@@ -124,9 +134,10 @@ describe('drawPreview', () => {
 
   it('puts every background under every glyph, so a glyph can reach into the next cell', () => {
     const { drawn } = draw('\x1b[?25l\x1b[41ma\x1b[42mb');
-    const order = drawn.map(({ call, color }) => `${call} ${color}`);
+    const order = drawn.map(({ call, color, args }) => `${call} ${color} ${call === 'text' ? args[0] : ''}`);
 
-    expect(order.slice(1, 5)).toEqual(['rect #cc6666', 'rect #b5bd68', 'text #ffffff', 'text #ffffff']);
+    // One run: only the background differs.
+    expect(order.slice(1)).toEqual(['rect #cc6666 ', 'rect #b5bd68 ', 'text #ffffff ab']);
   });
 
   it('draws underlines and strikethroughs across the cell', () => {
@@ -269,6 +280,79 @@ describe('drawPreview', () => {
 
     expect(fills({})).toEqual([['#1e2125', 1], ['#cc6666', 1]]);
     expect(fills({ 'background-opacity-cells': true })).toEqual([['#1e2125', 1], ['#cc6666', 0.5]]);
+  });
+
+  /** The text drawn, and where it starts. */
+  const texts = (text: string, config: Record<string, unknown> = {}, box?: { width: number; height: number }) =>
+    draw(text, config, box).drawn.filter(({ call }) => call === 'text').map(({ args }) => [args[0], args[1]]);
+
+  it('draws text that belongs together in one go, for its ligatures, and splits it where Ghostty does', () => {
+    expect(texts('a=>b c')).toEqual([['a=>b', 0], ['c', 60]]);
+    expect(texts('=\x1b[31m>')).toEqual([['=', 0], ['>', 12]]);
+    expect(texts('=\x1b[4m>')).toEqual([['=', 0], ['>', 12]]);
+    expect(texts('=\x1b[1m>')).toEqual([['=', 0], ['>', 12]]);
+    expect(texts('fist\r\nfl=')).toEqual([['f', 0], ['is', 12], ['t', 36], ['f', 0], ['l=', 12]]);
+    expect(texts('a█b')).toEqual([['a', 0], ['b', 24]]);
+    // A contrast that has to change one of the colors.
+    expect(texts('\x1b[41m=\x1b[47m>', { 'minimum-contrast': 3 })).toHaveLength(2);
+  });
+
+  it('keeps the character under the cursor out of ligatures unless told not to', () => {
+    expect(texts('a!=b\x1b[2D')).toEqual([['a!', 0], ['=', 24], ['b', 36]]);
+    expect(texts('a!=b\x1b[2D', { 'cursor-style': 'bar', 'font-shaping-break': 'no-cursor' })).toEqual([['a', 0], ['!=', 12], ['b', 36]]);
+  });
+
+  it('gives a ligature under a block cursor one color, by the cell that holds it', () => {
+    const colors = (text: string) =>
+      draw(text, { 'font-shaping-break': 'no-cursor', 'cursor-text': '#00ff00' })
+        .drawn.filter(({ call }) => call === 'text').map(({ args, color }) => [args[0], color]);
+
+    expect(colors('!=\x1b[2D')).toEqual([['!=', '#ffffff']]);
+    expect(colors('!=\x1b[1D')).toEqual([['!=', '#00ff00']]);
+    // No ligature: each character has a color of its own.
+    expect(colors('ab\x1b[2D')).toEqual([['a', '#00ff00'], ['b', '#ffffff']]);
+  });
+
+  it('spaces text drawn in one go so that every character starts at its cell', () => {
+    const spacing = (config: Record<string, unknown>) => {
+      const [text] = draw('a=>b', config).drawn.filter(({ call }) => call === 'text');
+      return [text.args[0], text.args[1], parseFloat(text.spacing ?? '0')];
+    };
+
+    // At 21 pixels a character is 12.6 wide, drawn as 13, and so is a cell.
+    const [text, left, added] = spacing({ 'font-size': 21 });
+    expect(text).toBe('a=>b');
+    expect(left).toBeCloseTo(0.2);
+    expect(added).toBe(0);
+    expect(spacing({ 'adjust-cell-width': '5' })).toEqual(['a=>b', 2.5, 5]);
+  });
+
+  it('leaves spacing out of a ligature it would break, and puts the text around it in its own cells', () => {
+    const { drawn } = draw('a->bc', { 'adjust-cell-width': '5' });
+
+    expect(drawn.filter(({ call }) => call === 'text').map(({ args, spacing }) => [args[0], args[1], spacing])).toEqual([
+      ['a', 2.5, undefined], ['->', 19.5, undefined], ['b', 53.5, undefined], ['c', 70.5, undefined],
+    ]);
+  });
+
+  it('puts each character of a font that is not monospaced in its own cell', () => {
+    expect(texts('ai b', { 'font-family': ['Narrow'] })).toEqual([['a', 0], ['i', 12], ['b', 36]]);
+  });
+
+  it('draws each style in its own font and size, made up only where it has to be', () => {
+    const fonts = draw('aX\x1b[1mb\x1b[3mc\x1b[0;3md', {
+      'font-family': ['Menlo'], 'font-family-bold': ['Monaco'], 'font-family-bold-italic': ['PT Mono'],
+      'font-style-italic': 'false', 'font-codepoint-map': ['U+0058=Tall'], 'font-feature': ['-calt'],
+    });
+
+    expect(fonts.drawn.filter(({ call }) => call === 'text').map(({ font, synthesis }) => [font, synthesis])).toEqual([
+      ['20px "Menlo", "JetBrains Mono", monospace', 'none'],
+      ['40px "Tall", "JetBrains Mono", monospace', 'none'],
+      ['bold 20px "Menlo", "JetBrains Mono", monospace', undefined],
+      ['italic bold 20px "PT Mono", "JetBrains Mono", monospace', 'none'],
+      ['20px "Menlo", "JetBrains Mono", monospace', 'none'],
+    ]);
+    expect(fonts.canvas.style.fontFeatureSettings).toBe('"liga" 1, "clig" 1, "calt" 1, "calt" 0');
   });
 
   it('says so when the browser has no canvas to draw on', () => {
