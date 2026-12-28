@@ -1,10 +1,10 @@
 import type { Ghostty } from "ghostty-web";
 import type { PreviewOptions } from "./config-mapper";
+import { drawBackground } from "./preview-background";
 import {
   getCellBackground,
   getCellForeground,
   getCursorColors,
-  getShownBackground,
   type Paint,
   type PreviewColors,
 } from "./preview-colors";
@@ -285,7 +285,7 @@ function createPainter(
   options: PreviewOptions,
   layout: Layout
 ): PreviewDrawing["paint"] {
-  const { colors, cursorStyle } = options;
+  const { colors, cursorStyle, picture } = options;
   const { width, height, fontSize, padding, metrics, cells, cursorCell, runs } = layout;
   const getPaddingFill = createPaddingFiller(layout, options);
   let canSynthesize = true;
@@ -352,9 +352,9 @@ function createPainter(
   };
 
   return (cursorShown) => {
-    setPaint(context, { color: getShownBackground(colors), alpha: 1 });
     context.setTransform(1, 0, 0, 1, 0, 0);
-    context.fillRect(0, 0, width, height);
+    context.clearRect(0, 0, width, height);
+    drawBackground(context, { width, height }, { color: colors.background, alpha: colors.backgroundAlpha }, picture);
     // From here on, everything starts at the first cell.
     context.translate(padding.left, padding.top);
     // Every background first: a glyph can reach into the cell beside it.

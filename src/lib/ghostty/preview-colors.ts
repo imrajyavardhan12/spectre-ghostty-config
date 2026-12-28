@@ -1,7 +1,9 @@
 import type { ConfigValues } from "@/lib/store/config-store";
 import { ghosttyColorToHex } from "@/lib/utils/ghostty-color";
 import { normalizePaletteEntries, parsePaletteEntry } from "@/lib/utils/palette";
+import { hasGlass } from "./preview-background";
 import type { ScreenCell } from "./preview-screen";
+import type { PreviewPlatform } from "./preview-window";
 
 /**
  * Which color everything in the preview gets. The rules are the ones of Ghostty's renderer (`renderer/generic.zig`,
@@ -16,7 +18,10 @@ const CELL_COLORS = ["cell-foreground", "cell-background"];
 export interface PreviewColors {
   background: string;
   foreground: string;
+  /** `background-opacity`. */
   backgroundOpacity: number;
+  /** How opaque the terminal's own background is: that, unless macOS's glass has the color. */
+  backgroundAlpha: number;
   /** Whether cells with a background of their own fade too. */
   fadesCells: boolean;
   /** All 256 colors. */
@@ -36,9 +41,6 @@ export interface Paint {
   alpha: number;
 }
 
-/** What shows through a see-through window: the page behind the preview, `--background` in globals.css. */
-export const PREVIEW_BACKDROP = "#141615";
-
 const toHex = (channels: number[]) => `#${channels.map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 const toChannels = (hex: string) => [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
 
@@ -48,9 +50,10 @@ export function mixOver(color: string, under: string, alpha: number): string {
   return toHex(toChannels(color).map((value, index) => Math.round(value * alpha + below[index] * (1 - alpha))));
 }
 
-/** The window's background as it looks on the page: `background-opacity` lets some of the page through. */
-export function getShownBackground({ background, backgroundOpacity }: PreviewColors): string {
-  return mixOver(background, PREVIEW_BACKDROP, backgroundOpacity);
+/** The background as a CSS color, see-through by `background-opacity`. */
+export function getSeeThroughBackground({ background, backgroundOpacity }: PreviewColors): string {
+  if (backgroundOpacity === 1) return background;
+  return `rgb(${toChannels(background).join(" ")} / ${backgroundOpacity})`;
 }
 
 const toLinear = (value: number) => (value > 0.04045 ? ((value + 0.055) / 1.055) ** 2.4 : value / 12.92);
@@ -157,7 +160,7 @@ function readNumber(value: unknown, fallback: number, min: number, max: number):
 }
 
 /** Every color the preview draws with: the config's, then Ghostty's defaults, also for a value Ghostty can't read. */
-export function resolvePreviewColors(config: ConfigValues): PreviewColors {
+export function resolvePreviewColors(config: ConfigValues, platform: PreviewPlatform = "macos"): PreviewColors {
   const readColor = (value: unknown) => (typeof value === "string" ? ghosttyColorToHex(value) : undefined);
   const readCellColor = (value: unknown): CellColor | undefined => {
     const name = typeof value === "string" ? value.trim() : "";
@@ -179,10 +182,13 @@ export function resolvePreviewColors(config: ConfigValues): PreviewColors {
   const boldValue = config["bold-color"];
   const bold = typeof boldValue === "string" && boldValue.trim() === "bright" ? "bright" : readColor(boldValue);
 
+  const backgroundOpacity = readNumber(config["background-opacity"], 1, 0, 1);
+
   return {
     background,
     foreground,
-    backgroundOpacity: readNumber(config["background-opacity"], 1, 0, 1),
+    backgroundOpacity,
+    backgroundAlpha: hasGlass(config, platform) ? 0 : backgroundOpacity,
     fadesCells: isOn(config["background-opacity-cells"]),
     palette: [...ansi, ...extended.map((color, index) => set.get(index + 16) ?? color)],
     bold: bold ?? null,
@@ -249,7 +255,7 @@ function keepContrast(paint: Paint, cell: StyledCell, colors: PreviewColors): Pa
   const fill = getCellBackground(cell, colors) ?? { color: colors.background, alpha: 0 };
   const under =
     getLuminance(fill.color) * fill.alpha +
-    getLuminance(colors.background) * colors.backgroundOpacity * (1 - fill.alpha);
+    getLuminance(colors.background) * colors.backgroundAlpha * (1 - fill.alpha);
   if (compareLuminance(getLuminance(paint.color) * paint.alpha, under) >= colors.minimumContrast) return paint;
   return { color: compareLuminance(1, under) > compareLuminance(0, under) ? "#ffffff" : "#000000", alpha: 1 };
 }

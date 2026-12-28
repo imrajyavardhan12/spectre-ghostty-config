@@ -70,6 +70,7 @@ describe('resolvePreviewWindow', () => {
     it('has a title bar in the color of the terminal, with text that suits it', () => {
       expect(resolve('macos')).toEqual({
         radius: 16,
+        backdrop: null,
         bottomBars: [],
         // The color of the terminal, 40% darker.
         divider: '#181a1f',
@@ -157,6 +158,25 @@ describe('resolvePreviewWindow', () => {
       expect(resolve('macos', { background: LIGHT }).divider).toBe('#e6e6e6');
       expect(resolve('macos', { 'split-divider-color': 'red' }).divider).toBe('#ff0000');
       expect(resolve('macos', { 'split-divider-color': 'nonsense' }).divider).toBe('#181a1f');
+    });
+
+    it('lets the desktop through by background-opacity, blurred when asked, and not through a native title bar', () => {
+      const half = { 'background-opacity': 0.5 };
+      expect(resolve('macos', half)).toMatchObject({
+        backdrop: { filter: null, tint: null }, bars: [{ background: 'rgb(40 44 52 / 0.5)' }],
+      });
+      expect(resolve('macos', { ...half, 'background-blur': 'true' }).backdrop?.filter).toBe('blur(20px)');
+      expect(resolve('macos', { 'background-blur': 'true' }).backdrop).toBeNull();
+      expect(bar('macos', { ...native, ...half }).background).toBe('#282828');
+    });
+
+    it('has the color of the window in its glass, behind the title bar too', () => {
+      const glass = { 'background-opacity': 0.5, 'background-blur': 'macos-glass-regular' };
+      expect(resolve('macos', glass)).toMatchObject({
+        backdrop: { tint: 'rgb(40 44 52 / 0.5)' }, bars: [{ background: 'transparent' }],
+      });
+      expect(bar('macos', { ...native, ...glass }).background).toBe('#282828');
+      expect(resolve('linux', glass).backdrop).toEqual({ filter: 'blur(20px)', tint: null });
     });
 
     it('leaves the Linux settings alone', () => {
@@ -276,6 +296,19 @@ describe('resolvePreviewWindow', () => {
       expect(resolve('linux', { 'split-divider-color': '#123456' }).divider).toBe('#123456');
       const own = { 'window-theme': 'ghostty', background: '#000000', foreground: '#ffffff' };
       expect(resolve('linux', own)).toMatchObject({ divider: '#262626', panel: { background: '#000000', foreground: '#ffffff' } });
+    });
+
+    it('has nothing behind flat bars and dividers when the window is see-through', () => {
+      const seeThrough = { 'background-opacity': 0.9, 'gtk-toolbar-style': 'flat' };
+      const backgrounds = (config: ConfigValues) =>
+        resolve('linux', config, true, true).bars.map(({ background }) => background);
+
+      expect(backgrounds({ 'gtk-toolbar-style': 'flat' })).toEqual(['#222226', '#222226']);
+      expect(backgrounds({ 'background-opacity': 0.9 })).toEqual(['#2e2e32', '#2e2e32']);
+      expect(backgrounds(seeThrough)).toEqual(['transparent', 'transparent']);
+      // This theme gives the title bar a color of its own.
+      expect(backgrounds({ ...seeThrough, 'window-theme': 'ghostty' })).toEqual(['#282c34', 'transparent']);
+      expect(resolve('linux', seeThrough).divider).toBe('color-mix(in srgb, #ffffff 15%, transparent)');
     });
 
     it('leaves the macOS settings alone', () => {

@@ -141,7 +141,7 @@ describe('PreviewTerminal', () => {
     const config = { 'cursor-style-blink': true, 'cursor-style': 'bar', 'unfocused-split-opacity': 0.4, 'unfocused-split-fill': '#ff0000' };
     const { rerender } = render(element(config, { isFocused: false }));
     expect(part('dim')).toHaveStyle({ backgroundColor: '#ff0000', opacity: '0.6' });
-    const [unfocused] = mocks.drawings;
+    const unfocused = mocks.drawings[mocks.drawings.length - 1];
     expect(unfocused.options.cursorStyle).toBe('block_hollow');
     await wait(3000);
     expect(unfocused.paint).not.toHaveBeenCalled();

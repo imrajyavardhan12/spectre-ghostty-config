@@ -2,6 +2,7 @@ const MACOS_HINT = "Set the preview to macOS to see it.";
 const LINUX_HINT = "Set the preview to Linux to see it.";
 const SPLIT_HINT = "Turn on Split under the preview to see it.";
 const TABS_HINT = "Set the preview to Linux and turn on Tabs under it to see it.";
+const PICTURE_HINT = "It needs a background image.";
 const RESIZE_HINT = "It shows for a moment when the preview changes size, and when you change this setting.";
 
 /**
@@ -26,7 +27,13 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["theme", "The preview shows Ghostty's built-in themes, not theme files."],
   ["background", null],
   ["foreground", null],
-  ["background-opacity", null],
+  ["background-opacity", "The preview has a sample desktop behind the window."],
+  ["background-blur", "You only see it with a background opacity below 1. On Linux, your desktop has to support it."],
+  ["background-image", "The preview shows a sample picture. It can't open files on your computer."],
+  ["background-image-opacity", PICTURE_HINT],
+  ["background-image-position", `${PICTURE_HINT} One that fills the terminal has nowhere to go.`],
+  ["background-image-fit", PICTURE_HINT],
+  ["background-image-repeat", `${PICTURE_HINT} You only see it where the picture leaves room.`],
   ["selection-background", null],
   ["selection-foreground", null],
   ["cursor-color", null],

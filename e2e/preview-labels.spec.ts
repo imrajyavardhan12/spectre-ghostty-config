@@ -21,6 +21,11 @@ const SAMPLES: Record<string, unknown> = {
   background: "#400000",
   foreground: "#ff0000",
   "background-opacity": 0.3,
+  "background-image": "~/a.png",
+  "background-image-opacity": 0.3,
+  "background-image-position": "top-left",
+  "background-image-fit": "cover",
+  "background-image-repeat": true,
   "selection-background": "#ff0000",
   "selection-foreground": "#ff0000",
   "cursor-color": "#ff0000",
@@ -83,6 +88,7 @@ const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown, scene?
   "gtk-titlebar": ["linux", false],
   "gtk-titlebar-style": ["linux", "tabs"],
   "gtk-toolbar-style": ["linux", "flat"],
+  "background-blur": ["macos", "true"],
   "window-show-tab-bar": ["linux", "always"],
   "gtk-tabs-location": ["linux", "bottom", { extras: "tabs" }],
   "gtk-tabs-inverted": ["linux", true, { extras: "tabs" }],
@@ -109,6 +115,11 @@ const NEEDS: Record<string, Record<string, unknown>> = {
   // The page's own copy of Inter, on every system. It has no italics.
   "font-synthetic-style": { "font-family": ["Inter"] },
   "background-opacity-cells": { "background-opacity": 0.5 },
+  "background-blur": { "background-opacity": 0.5 },
+  "background-image-opacity": { "background-image": "~/a.png" },
+  "background-image-position": { "background-image": "~/a.png", "background-image-fit": "none" },
+  "background-image-fit": { "background-image": "~/a.png" },
+  "background-image-repeat": { "background-image": "~/a.png", "background-image-fit": "none" },
   "palette-generate": { palette: ["1=#cc6666"] },
   "palette-harmonious": { palette: ["1=#cc6666"], "palette-generate": true, background: "#ffffff", foreground: "#000000" },
 };
@@ -282,6 +293,24 @@ test("switches the preview between macOS and Linux, and keeps the choice", async
   await page.reload();
   await expect(page.getByRole("radio", { name: "Linux" })).toBeChecked();
   await context.close();
+});
+
+test("draws a new terminal before it shows, for a split and for another system", async ({ browser }) => {
+  const { page } = await openPreview(browser, {});
+  for (const name of ["Split", "Linux"]) {
+    const isDrawn = await page.evaluate(async (name) => {
+      const control = [...document.querySelectorAll<HTMLElement>("button")].find((button) => button.textContent === name);
+      control!.click();
+      // Before the browser paints for the first time after the click.
+      await new Promise(requestAnimationFrame);
+      return [...document.querySelectorAll<HTMLCanvasElement>("[data-preview-window] canvas")].map((canvas) => {
+        const { data } = canvas.getContext("2d")!.getImageData(0, 0, canvas.width, canvas.height);
+        return data.some((value) => value !== 0);
+      });
+    }, name);
+    expect(isDrawn, name).toEqual([true, true]);
+  }
+  await page.context().close();
 });
 
 test("adds tabs and a split to the preview, keeps both, and labels the new size for a moment", async ({ browser }) => {
