@@ -11,6 +11,22 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Added
+
+- The preview shows the window around the terminal, as Ghostty draws it on macOS or on Linux with GNOME. A switch under the preview chooses between the two, and the browser remembers it.
+- The preview shows 17 more settings: `window-padding-x`, `window-padding-y`, `window-padding-balance`, `window-padding-color`, `window-theme`, `window-decoration`, `window-titlebar-background`, `window-titlebar-foreground`, `window-title-font-family`, `window-subtitle`, `title`, `macos-titlebar-style`, `macos-titlebar-proxy-icon`, `macos-window-buttons`, `gtk-titlebar`, `gtk-titlebar-style` and `gtk-toolbar-style`.
+- The preview's sample ends with a status bar, which shows what `window-padding-color` does.
+
+### Changed
+
+- The title in the preview's window has the color Ghostty gives it, also where that is hard to read against the background. The size of the terminal in rows and columns moved from the title bar to the line under the preview.
+- On a narrow screen, the preview's sample leaves out the logo before the details beside it.
+
+### Fixed
+
+- The preview draws text and padding at the size Ghostty has on Linux, where a point is a third larger, and starts from its default font size there, 12. It used the sizes of macOS everywhere.
+- A `font-family` such as `monospace` or `serif` is previewed as Ghostty's own font for macOS, where Ghostty finds no font by that name. On Linux it still stands for a font of the system.
+
 ## [0.9.0] - 2026-12-28
 
 ### Added

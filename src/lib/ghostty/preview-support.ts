@@ -1,8 +1,11 @@
+const MACOS_HINT = "Set the preview to macOS to see it.";
+const LINUX_HINT = "Set the preview to Linux to see it.";
+
 /**
  * The settings whose effect the preview draws, each with what to know about seeing it, if anything.
  *
  * Reading a setting isn't enough, the sample has to have something it changes. e2e/preview-labels.spec.ts compares
- * the terminal's pixels for each of these, and GhosttyPreview.test.tsx fails when the preview starts reading
+ * the window's pixels for each of these, and GhosttyPreview.test.tsx fails when the preview starts reading
  * a setting that isn't here.
  */
 const PREVIEWED_SETTINGS = new Map<string, string | null>([
@@ -52,6 +55,23 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["adjust-cursor-thickness", "You only see it with a bar, underline or hollow block cursor."],
   ["adjust-cursor-height", "You don't see it with an underline cursor."],
   ["adjust-box-thickness", "A small preview leaves out the only box line, the one under the title."],
+  ["title", null],
+  ["window-padding-x", null],
+  ["window-padding-y", null],
+  ["window-padding-balance", "You only see it when the cells don't fill the preview exactly."],
+  ["window-padding-color", "Look at the last line of the sample. Extend and Extend Always look the same there."],
+  ["window-theme", "On macOS you only see it with the Native titlebar style."],
+  ["window-decoration", "On macOS you only see None. On Linux, your desktop decides how Server looks."],
+  ["window-title-font-family", null],
+  ["window-subtitle", LINUX_HINT],
+  ["window-titlebar-background", `${LINUX_HINT} It needs the Ghostty window theme.`],
+  ["window-titlebar-foreground", `${LINUX_HINT} It needs the Ghostty window theme.`],
+  ["macos-titlebar-style", MACOS_HINT],
+  ["macos-titlebar-proxy-icon", `${MACOS_HINT} It needs the Native titlebar style.`],
+  ["macos-window-buttons", MACOS_HINT],
+  ["gtk-titlebar", LINUX_HINT],
+  ["gtk-titlebar-style", LINUX_HINT],
+  ["gtk-toolbar-style", LINUX_HINT],
 ]);
 
 export const PREVIEWED_SETTING_IDS = [...PREVIEWED_SETTINGS.keys()];

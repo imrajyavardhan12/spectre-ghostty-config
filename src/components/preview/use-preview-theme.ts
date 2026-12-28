@@ -2,10 +2,9 @@
 
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import type { ThemeCatalogEntry } from "@/lib/utils/theme-catalog";
+import { DARK_QUERY } from "@/lib/hooks/use-media-query";
 import { findTheme, loadThemes, themeToConfig } from "@/lib/utils/themes";
 import { resolvePreviewThemeName, type PreviewTheme } from "@/lib/ghostty/preview-theme";
-
-const DARK_QUERY = "(prefers-color-scheme: dark)";
 
 function subscribeToAppearance(onChange: () => void) {
   const query = window.matchMedia(DARK_QUERY);

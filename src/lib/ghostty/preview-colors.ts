@@ -65,20 +65,6 @@ function compareLuminance(a: number, b: number): number {
   return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
 }
 
-/** The WCAG contrast ratio of two colors, from 1 to 21. */
-export function contrastRatio(a: string, b: string): number {
-  return compareLuminance(getLuminance(a), getLuminance(b));
-}
-
-/**
- * The color for the small text in the preview's title bar: the window's text color at `strength`, or as strong as
- * it takes to read it (WCAG AA, 4.5:1). Black or white stands in for a text color too close to the background.
- */
-export function resolveTitleColor(background: string, foreground: string, strength: number): string {
-  const choices = [mixOver(foreground, background, strength), foreground, "#ffffff", "#000000"];
-  return choices.find((color) => contrastRatio(color, background) >= 4.5) ?? foreground;
-}
-
 /** Ghostty's own colors 0 to 15 (`Name.default`). */
 export const DEFAULT_ANSI_COLORS = [
   "#1d1f21", "#cc6666", "#b5bd68", "#f0c674", "#81a2be", "#b294bb", "#8abeb7", "#c5c8c6",

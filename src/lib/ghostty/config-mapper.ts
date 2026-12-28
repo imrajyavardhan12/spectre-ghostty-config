@@ -2,6 +2,12 @@ import type { ConfigValues } from "@/lib/store/config-store";
 import { resolvePreviewColors, type PreviewColors } from "@/lib/ghostty/preview-colors";
 import { resolvePreviewFonts, type PreviewFonts } from "@/lib/ghostty/preview-faces";
 import { resolveMetricModifiers, type MetricModifiers } from "@/lib/ghostty/preview-metrics";
+import {
+  pointsToCssPixels,
+  resolveWindowPadding,
+  type PreviewPlatform,
+  type WindowPadding,
+} from "@/lib/ghostty/preview-window";
 
 const CURSOR_STYLES = ["block", "bar", "underline", "block_hollow"] as const;
 type CursorStyle = (typeof CURSOR_STYLES)[number];
@@ -16,6 +22,7 @@ function mapCursorBlink(blink: unknown, reducedMotion: boolean): boolean {
 // and a screen full of it takes the engine a long time and a lot of memory. Typing "16" passes through "1".
 const MIN_FONT_SIZE = 4;
 const MAX_FONT_SIZE = 255;
+const DEFAULT_FONT_SIZE: Record<PreviewPlatform, number> = { macos: 13, linux: 12 };
 
 /** What the preview's terminal is drawn with. */
 export interface PreviewOptions {
@@ -27,21 +34,27 @@ export interface PreviewOptions {
   /** What the `adjust-*` settings change about the size of a cell and the lines in it. */
   metrics: MetricModifiers;
   colors: PreviewColors;
+  padding: WindowPadding;
 }
 
-export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion = false): PreviewOptions {
+export function mapConfigToTerminalOptions(
+  config: ConfigValues,
+  reducedMotion = false,
+  platform: PreviewPlatform = "macos"
+): PreviewOptions {
   const size = parseFloat(String(config["font-size"]));
-  const fontSize = Number.isNaN(size) ? 13 : Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
+  const points = Number.isNaN(size) ? DEFAULT_FONT_SIZE[platform] : Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
   const cursorStyle = CURSOR_STYLES.find((style) => style === config["cursor-style"]) ?? "block";
   const cursorBlink = mapCursorBlink(config["cursor-style-blink"], reducedMotion);
 
   return {
-    fontSize,
-    fonts: resolvePreviewFonts(config),
+    fontSize: pointsToCssPixels(points, platform),
+    fonts: resolvePreviewFonts(config, platform),
     cursorStyle,
     cursorBlink,
     metrics: resolveMetricModifiers(config),
     colors: resolvePreviewColors(config),
+    padding: resolveWindowPadding(config, platform),
   };
 }
 
@@ -52,8 +65,9 @@ export function mapConfigToTerminalOptions(config: ConfigValues, reducedMotion =
 export function getPreviewSignature(
   config: ConfigValues,
   appliedTheme: string | null = null,
-  reducedMotion = false
+  reducedMotion = false,
+  platform: PreviewPlatform = "macos"
 ): string {
-  // The sample text names the theme.
-  return JSON.stringify({ ...mapConfigToTerminalOptions(config, reducedMotion), appliedTheme });
+  // The sample text names the theme and the platform.
+  return JSON.stringify({ ...mapConfigToTerminalOptions(config, reducedMotion, platform), appliedTheme, platform });
 }

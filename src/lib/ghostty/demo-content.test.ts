@@ -4,7 +4,9 @@ import { WIDE_DEMO_COLS, generateDemoContent } from "./demo-content";
 
 // Escape sequences take no columns; every other character here is one column wide.
 function visibleLines(content: string): string[] {
-  const text = content.replace(/\x1b(\[[0-9;]*[A-Za-z]|[78])/g, "");
+  // The status bar comes last, and goes to a row of its own.
+  const [sample] = content.split(/\x1b\[\d+;1H/);
+  const text = sample.replace(/\x1b(\[[0-9;]*[A-Za-z]|[78])/g, "");
   return text.split("\r\n");
 }
 
@@ -42,9 +44,10 @@ describe("generateDemoContent", () => {
     const everything = visibleLines(generateDemoContent("Nord", "macos", cols));
     const fitted = (rows: number) => visibleLines(generateDemoContent("Nord", "macos", cols, rows));
 
-    expect(fitted(everything.length)).toEqual(everything);
+    // One more row, for the status bar.
+    expect(fitted(everything.length + 1)).toEqual(everything);
     // The empty first line goes before anything with text in it.
-    expect(fitted(everything.length - 1)).toEqual(everything.slice(1));
+    expect(fitted(everything.length)).toEqual(everything.slice(1));
 
     for (let rows = everything.length; rows >= fewest; rows -= 1) {
       const lines = fitted(rows);
@@ -62,10 +65,34 @@ describe("generateDemoContent", () => {
     expect(fitted(2)).toEqual([normal, bright]);
   });
 
-  it("fits any theme name length at any width, with the longest OS label", () => {
+  it("ends a screen that has room with a status bar from edge to edge, and puts the cursor back", () => {
+    const readBar = (cols: number, rows: number) =>
+      /\x1b\[(\d+);1H\x1b\[30m\x1b\[42m(.*)\x1b8$/.exec(generateDemoContent("Nord", "macos", cols, rows))?.slice(1);
+
+    expect(readBar(44, 30)).toEqual(["30", `[0] 0:zsh*${" ".repeat(25)}"ghostty"`]);
+    // A bar that wraps would scroll the rest away.
+    expect(readBar(14, 30)).toEqual(["30", '[0] 0:zsh*"gho']);
+    expect(readBar(44, 14)?.[0]).toBe("14");
+    expect(readBar(44, 13)).toBeUndefined();
+    expect(generateDemoContent("Nord", "macos", 44)).not.toContain("zsh*");
+    // With tiny cells the sample ends before the window does.
+    for (const cols of [36, 200]) {
+      expect(generateDemoContent("Nord", "macos", cols, 100, false)).not.toContain("zsh*");
+    }
+  });
+
+  it("lets go of the logo before the details beside it, on a narrow screen", () => {
+    const text = generateDemoContent("Nord", "macos", 35, 30);
+
+    expect(text).not.toContain("▐█");
+    expect(text).toContain("Theme:");
+    expect(text).toContain("Hi\r\n");
+  });
+
+  it("fits any theme name length at any width", () => {
     for (let cols = 28; cols <= 44; cols += 1) {
       for (let length = 1; length <= 40; length += 1) {
-        const content = generateDemoContent("N".repeat(length), "windows", cols);
+        const content = generateDemoContent("N".repeat(length), "macos", cols);
         expect(widest(content), `${length}-character theme at ${cols} columns`).toBeLessThanOrEqual(
           Math.max(cols, WIDE_DEMO_COLS)
         );

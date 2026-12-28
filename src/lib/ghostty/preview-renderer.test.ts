@@ -43,15 +43,20 @@ interface Drawn {
 /** A canvas that keeps what is drawn on it. */
 function fakeCanvas() {
   const drawn: Drawn[] = [];
+  let origin = [0, 0];
   const context = {
+    setTransform: () => { origin = [0, 0]; },
+    translate: (x: number, y: number) => { origin = [origin[0] + x, origin[1] + y]; },
     font: '',
     fillStyle: '',
     globalAlpha: 1,
     letterSpacing: '0px',
-    fillRect(...args: number[]) {
+    fillRect(x: number, y: number, ...size: number[]) {
+      const args = [origin[0] + x, origin[1] + y, ...size];
       drawn.push({ call: 'rect', args, color: this.fillStyle, alpha: this.globalAlpha, font: this.font });
     },
-    fillText(...args: unknown[]) {
+    fillText(text: string, x: number, y: number) {
+      const args = [text, origin[0] + x, origin[1] + y];
       const synthesis = canvas.style.fontSynthesis;
       drawn.push({ call: 'text', args, color: this.fillStyle, alpha: this.globalAlpha, font: this.font, ...(synthesis && { synthesis }), ...(this.letterSpacing !== '0px' && { spacing: this.letterSpacing }) });
     },
@@ -67,10 +72,11 @@ describe('drawPreview', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  // At 20 pixels a cell is 12 by 26, with the baseline at 20.
+  // At 20 pixels a cell is 12 by 26, with the baseline at 20. No padding, except in the tests about it.
+  const NO_PADDING = { 'window-padding-x': '0', 'window-padding-y': '0' };
   const draw = (text: string, config: Record<string, unknown> = {}, box = { width: 120, height: 78 }) => {
     const fake = fakeCanvas();
-    const options = mapConfigToTerminalOptions({ 'font-size': 20, ...config });
+    const options = mapConfigToTerminalOptions({ 'font-size': 20, ...NO_PADDING, ...config });
     const drawing = drawPreview(fake.canvas, ghostty, options, box, () => text);
     return { ...fake, drawing };
   };
@@ -81,6 +87,55 @@ describe('drawPreview', () => {
     expect(drawing).toMatchObject({ cols: 10, rows: 3 });
     expect([canvas.width, canvas.height]).toEqual([120, 78]);
     expect(drawn[0]).toMatchObject({ call: 'rect', args: [0, 0, 120, 78], color: '#282c34' });
+  });
+
+  it('keeps the padding clear around the cells, two points unless it is set', () => {
+    const { drawing, drawn } = draw('a', { 'window-padding-x': undefined, 'window-padding-y': '10,20' });
+
+    // 4 of 120 pixels wide and 30 of 78 high are taken.
+    expect(drawing).toMatchObject({ cols: 9, rows: 1 });
+    expect(drawn[0].args).toEqual([0, 0, 120, 78]);
+    expect(drawn.find(({ call }) => call === 'text')?.args).toEqual(['a', 2, 30]);
+
+    // Again from the start, as when the cursor blinks.
+    drawing!.paint(true);
+    expect(drawn.filter(({ call }) => call === 'text').map(({ args }) => args)).toEqual([['a', 2, 30], ['a', 2, 30]]);
+  });
+
+  it('rounds the padding down at the full resolution of the screen', () => {
+    vi.stubGlobal('devicePixelRatio', 1.5);
+    expect(draw('a', { 'window-padding-x': '3' }).drawn.find(({ call }) => call === 'text')?.args[1]).toBe(4);
+  });
+
+  describe('window-padding-color', () => {
+    // Two rows of ten cells, 5 pixels in, with 7 to spare below. The first row is red but for its last cell.
+    const paints = (color: string | undefined, text = `\x1b[?25l\x1b[41m${' '.repeat(9)}\r\n\x1b[42m${' '.repeat(10)}`) =>
+      draw(text, { 'window-padding-x': '5', 'window-padding-y': '5', 'window-padding-color': color }, { width: 130, height: 69 })
+        .drawn.slice(1).map(({ args, color: paint }) => [paint, ...args]);
+    const [red, green] = ['#cc6666', '#b5bd68'];
+
+    it.each([undefined, 'background', 'nonsense'])('leaves the padding alone for %s', (color) => {
+      const drawn = paints(color);
+      expect(drawn[0]).toEqual([red, 5, 5, 12, 26]);
+      expect(drawn[drawn.length - 1]).toEqual([green, 113, 31, 12, 26]);
+    });
+
+    it('carries the colors at the sides on to the edges, and a row that is filled up or down', () => {
+      const drawn = paints('extend');
+      expect(drawn[0]).toEqual([red, 0, 5, 17, 26]);
+      expect(drawn[1]).toEqual([red, 17, 5, 12, 26]);
+      expect(drawn[9]).toEqual([green, 0, 31, 17, 38]);
+      expect(drawn[10]).toEqual([green, 17, 31, 12, 38]);
+      expect(drawn[drawn.length - 1]).toEqual([green, 113, 31, 17, 38]);
+    });
+
+    it('carries every row at the edge up or down when it always should', () => {
+      expect(paints('extend-always')[0]).toEqual([red, 0, 0, 17, 31]);
+    });
+
+    it("doesn't count inverse text or a selection as a filled row, as Ghostty doesn't", () => {
+      expect(paints('extend', `\x1b[?25l\x1b[7m${' '.repeat(10)}`)[0]).toEqual(['#ffffff', 0, 5, 17, 26]);
+    });
   });
 
   it('draws at the full resolution of the screen', () => {
@@ -116,9 +171,9 @@ describe('drawPreview', () => {
 
   it('asks for the text once the size of the screen is known', () => {
     const getText = vi.fn(() => ' ');
-    drawPreview(fakeCanvas().canvas, ghostty, mapConfigToTerminalOptions({ 'font-size': 20 }), { width: 120, height: 78 }, getText);
+    drawPreview(fakeCanvas().canvas, ghostty, mapConfigToTerminalOptions({ 'font-size': 20, ...NO_PADDING }), { width: 120, height: 78 }, getText);
 
-    expect(getText).toHaveBeenCalledWith(10, 3);
+    expect(getText).toHaveBeenCalledWith(10, 3, true);
   });
 
   it('draws text on the baseline of its cell, in its style and color', () => {
@@ -267,11 +322,11 @@ describe('drawPreview', () => {
 
   it("asks for a sample of a bounded size, however many cells fit", () => {
     const getText = vi.fn(() => ' ');
-    const options = mapConfigToTerminalOptions({ 'adjust-cell-width': '-100%', 'adjust-cell-height': '-100%' });
+    const options = mapConfigToTerminalOptions({ ...NO_PADDING, 'adjust-cell-width': '-100%', 'adjust-cell-height': '-100%' });
     const drawing = drawPreview(fakeCanvas().canvas, ghostty, options, { width: 1200, height: 900 }, getText);
 
     expect(drawing).toMatchObject({ cols: 1200, rows: 900 });
-    expect(getText).toHaveBeenCalledWith(200, 100);
+    expect(getText).toHaveBeenCalledWith(200, 100, false);
   });
 
   it('fades the window by background-opacity, and cells with a background of their own only when asked', () => {

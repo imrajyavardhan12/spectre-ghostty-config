@@ -6,12 +6,14 @@ import {
   getCursorColors,
   getShownBackground,
   type Paint,
+  type PreviewColors,
 } from "./preview-colors";
 import { createFaceFinder, type PreviewFace } from "./preview-faces";
 import { getCellMetrics, type CellMetrics } from "./preview-metrics";
 import { getCssFont, withCanvasProbe } from "./preview-probe";
 import { splitIntoRuns, type Run } from "./preview-runs";
 import { readScreen, type ScreenCell } from "./preview-screen";
+import { fitCells, type Padding } from "./preview-window";
 
 /**
  * Draws the preview's terminal: Ghostty's engine decides what is in each cell, `preview-colors.ts` which colors that
@@ -31,6 +33,9 @@ export interface PreviewDrawing {
 // them, which would only be empty and take the engine long and a lot of memory.
 const MAX_SAMPLE_COLS = 200;
 const MAX_SAMPLE_ROWS = 100;
+
+/** Gets the size of the screen to fill with text, and whether that is all that fits in the window. */
+type GetText = (cols: number, rows: number, fillsWindow: boolean) => string;
 
 /** x, y, width and height, from the top left of a cell. */
 type Rect = [x: number, y: number, width: number, height: number];
@@ -156,6 +161,8 @@ interface Layout {
   width: number;
   height: number;
   fontSize: number;
+  /** Around the cells. What is left over goes on from there to the edges. */
+  padding: Padding;
   cols: number;
   rows: number;
   metrics: CellMetrics;
@@ -174,9 +181,9 @@ interface LaidOutRun extends Run {
 /** Everything that stays the same while the cursor blinks. */
 function layOut(
   ghostty: Ghostty,
-  { fonts, colors, metrics: modifiers }: PreviewOptions,
-  { width, height, fontSize }: { width: number; height: number; fontSize: number },
-  getText: (cols: number, rows: number) => string
+  { fonts, colors, metrics: modifiers, padding: { sides, balance } }: PreviewOptions,
+  { width, height, scale, fontSize }: { width: number; height: number; scale: number; fontSize: number },
+  getText: GetText
 ): Layout {
   return withCanvasProbe(fonts.features, (probe) => {
     const faces = createFaceFinder(fonts, probe);
@@ -187,12 +194,18 @@ function layOut(
     );
 
     // At least one cell, cut off if need be, so there is always a picture of the current config.
-    const cols = Math.max(1, Math.floor(width / metrics.width));
-    const rows = Math.max(1, Math.floor(height / metrics.height));
+    const explicit = {
+      top: Math.floor(sides.top * scale),
+      right: Math.floor(sides.right * scale),
+      bottom: Math.floor(sides.bottom * scale),
+      left: Math.floor(sides.left * scale),
+    };
+    const { cols, rows, padding } = fitCells({ width, height }, metrics, explicit, balance);
 
     const sampleCols = Math.min(cols, MAX_SAMPLE_COLS);
     const sampleRows = Math.min(rows, MAX_SAMPLE_ROWS);
-    const { cells, cursor } = readScreen(ghostty, getText(sampleCols, sampleRows), sampleCols, sampleRows);
+    const text = getText(sampleCols, sampleRows, sampleCols === cols && sampleRows === rows);
+    const { cells, cursor } = readScreen(ghostty, text, sampleCols, sampleRows);
     const cursorCell =
       cursor && (cells.find(({ x, y }) => x === cursor.x && y === cursor.y) ?? { ...EMPTY_CELL, ...cursor });
 
@@ -238,16 +251,43 @@ function layOut(
       })),
       fonts.breaksAtCursor ? cursor : null
     ).flatMap(layOutRun);
-    return { width, height, fontSize, cols, rows, metrics, cells, cursorCell, runs };
+    return { width, height, fontSize, padding, cols, rows, metrics, cells, cursorCell, runs };
+  });
+}
+
+/** Whether every cell of a row has a background of its own, which `window-padding-color = extend` asks for. */
+function isRowFilled(row: number, { cells, cols }: Layout, colors: PreviewColors): boolean {
+  let filled = 0;
+  for (const { y, width, background } of cells) {
+    if (y === row && background !== null && colors.palette[background] !== colors.background) filled += width;
+  }
+  return filled === cols;
+}
+
+/** How far the background of a cell goes on into the padding on each side, by whether it is at that edge. */
+function createPaddingFiller(layout: Layout, { colors, padding: { color } }: PreviewOptions) {
+  const { width, height, padding, cols, rows, metrics } = layout;
+  const right = width - padding.left - cols * metrics.width;
+  const bottom = height - padding.top - rows * metrics.height;
+  const fills = (row: number) => color === "extend-always" || (color === "extend" && isRowFilled(row, layout, colors));
+  const [fillsTop, fillsBottom] = [fills(0), fills(rows - 1)];
+  return (cell: ScreenCell): Padding => ({
+    top: cell.y === 0 && fillsTop ? padding.top : 0,
+    right: cell.x + cell.width === cols && color !== "background" ? Math.max(0, right) : 0,
+    bottom: cell.y === rows - 1 && fillsBottom ? Math.max(0, bottom) : 0,
+    left: cell.x === 0 && color !== "background" ? padding.left : 0,
   });
 }
 
 function createPainter(
   canvas: HTMLCanvasElement,
   context: CanvasRenderingContext2D,
-  { colors, cursorStyle }: PreviewOptions,
-  { width, height, fontSize, metrics, cells, cursorCell, runs }: Layout
+  options: PreviewOptions,
+  layout: Layout
 ): PreviewDrawing["paint"] {
+  const { colors, cursorStyle } = options;
+  const { width, height, fontSize, padding, metrics, cells, cursorCell, runs } = layout;
+  const getPaddingFill = createPaddingFiller(layout, options);
   let canSynthesize = true;
   const setFont = (next: PreviewFace) => {
     if (next.canSynthesize !== canSynthesize) {
@@ -313,13 +353,23 @@ function createPainter(
 
   return (cursorShown) => {
     setPaint(context, { color: getShownBackground(colors), alpha: 1 });
+    context.setTransform(1, 0, 0, 1, 0, 0);
     context.fillRect(0, 0, width, height);
+    // From here on, everything starts at the first cell.
+    context.translate(padding.left, padding.top);
     // Every background first: a glyph can reach into the cell beside it.
     for (const cell of cells) {
       const fill = getCellBackground(cell, colors);
       if (!fill) continue;
       setPaint(context, fill);
-      context.fillRect(cell.x * metrics.width, cell.y * metrics.height, cell.width * metrics.width, metrics.height);
+      const box = getBox(cell, metrics);
+      const extra = getPaddingFill(cell);
+      context.fillRect(
+        box.left - extra.left,
+        box.top - extra.top,
+        extra.left + box.width + extra.right,
+        extra.top + box.height + extra.bottom
+      );
     }
 
     const shownCursor = cursorShown && cursorCell ? { cell: cursorCell, ...getCursorColors(cursorCell, colors) } : null;
@@ -351,7 +401,7 @@ export function drawPreview(
   ghostty: Ghostty,
   options: PreviewOptions,
   box: { width: number; height: number },
-  getText: (cols: number, rows: number) => string
+  getText: GetText
 ): PreviewDrawing | null {
   if (box.width <= 0 || box.height <= 0) return null;
   const scale = window.devicePixelRatio || 1;
@@ -360,7 +410,7 @@ export function drawPreview(
   const context = canvas.getContext("2d");
   if (!context) throw new Error("This browser can't draw on a canvas.");
 
-  const layout = layOut(ghostty, options, { width, height, fontSize: options.fontSize * scale }, getText);
+  const layout = layOut(ghostty, options, { width, height, scale, fontSize: options.fontSize * scale }, getText);
 
   // Setting the size clears the canvas and resets the context.
   canvas.width = width;
