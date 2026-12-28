@@ -54,6 +54,7 @@ describe('PreviewTerminal', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     mocks.drawings.length = 0;
+    size = { width: 800, height: 400 };
     vi.stubGlobal('ResizeObserver', class {
       constructor(private callback: () => void) {}
       observe() {
@@ -127,6 +128,13 @@ describe('PreviewTerminal', () => {
     await wait(500);
     resize(900);
     expect(part('resize-label')).not.toBeNull();
+  });
+
+  it('is drawn at its size at once, without waiting for the browser to report it', () => {
+    const onGridSize = vi.fn();
+    render(element({}, { onGridSize }));
+    expect(onGridSize).toHaveBeenLastCalledWith({ cols: 80, rows: 20 });
+    expect(part('resize-label')).toBeNull();
   });
 
   it('dims a split that is not in use, with a hollow cursor that stays', async () => {

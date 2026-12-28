@@ -66,17 +66,20 @@ export function PreviewTerminal({
   }, [options, getText]);
 
   // Follow the size of the box: the window resizing, the pane opening or changing width, and a split or a bar beside it.
-  useEffect(() => {
+  // A layout effect, so that a new terminal is drawn before the browser would show it empty.
+  useLayoutEffect(() => {
     const container = containerRef.current;
     if (!container) return;
     let last = { width: 0, height: 0 };
-    const observer = new ResizeObserver(() => {
+    const measure = () => {
       const { clientWidth: width, clientHeight: height } = container;
       if (last.width === width && last.height === height) return;
       last = { width, height };
       setBox(last);
       showLabel();
-    });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
     observer.observe(container);
     return () => observer.disconnect();
   }, [showLabel]);

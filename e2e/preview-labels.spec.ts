@@ -265,8 +265,11 @@ test("switches the preview between macOS and Linux, and keeps the choice", async
   const grid = page.getByText(/^\d+×\d+$/);
   await expect(grid).toBeVisible({ timeout: 15_000 });
 
+  const startsAsLinux = await page.getByRole("radio", { name: "Linux" }).isChecked();
+  const firstGrid = (await grid.textContent())!;
   await page.getByRole("radio", { name: "macOS" }).click();
   await expect(page.locator('[data-preview-title-bar="macos"]')).toBeVisible();
+  if (startsAsLinux) await expect(grid).not.toHaveText(firstGrid);
   const macGrid = await grid.textContent();
   await page.getByRole("radio", { name: "macOS" }).press("ArrowRight");
   await expect(page.locator('[data-preview-title-bar="gtk"]')).toBeVisible();
