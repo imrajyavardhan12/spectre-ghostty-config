@@ -7,7 +7,7 @@ import {
   resolveRenamedKey,
 } from "@/lib/utils/config-options";
 import { normalizePaletteEntries } from "@/lib/utils/palette";
-import { repairSavedKeybind, repairSavedValue } from "@/lib/utils/saved-values";
+import { repairSavedKeybind, repairSavedPalette, repairSavedValue } from "@/lib/utils/saved-values";
 
 export function createConfigValues(): ConfigValues {
   return Object.create(null) as ConfigValues;
@@ -15,7 +15,7 @@ export function createConfigValues(): ConfigValues {
 
 function normalizeValue(key: string, value: unknown): unknown {
   if (key === "palette" && Array.isArray(value)) {
-    return normalizePaletteEntries(value as string[]);
+    return repairSavedPalette(normalizePaletteEntries(value as string[]));
   }
 
   // An option that grew from a boolean into an enum (window-padding-balance in

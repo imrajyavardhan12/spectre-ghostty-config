@@ -71,8 +71,14 @@ export type NumberKind = "float" | "signed-integer" | "unsigned-integer";
 interface NumberOptionBase extends BaseConfigOption {
   type: "number";
   default: number | null;
+  /** The limits Ghostty holds the number to. */
   min?: number;
   max?: number;
+  /** Ghostty starts with the number as it is, and holds it to the limits only when it reloads the config. */
+  limitedOnReload?: boolean;
+  /** Where the slider starts and ends, when that isn't at Ghostty's limits: they can be too far apart to drag between, or not exist. */
+  sliderMin?: number;
+  sliderMax?: number;
   step?: number;
 }
 

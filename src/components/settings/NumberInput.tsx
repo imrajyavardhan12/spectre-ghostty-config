@@ -31,10 +31,12 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
   const current = (getValue(option.id) ?? option.default) as number | null;
   const modified = useIsModified(option.id);
 
-  const hasRange = option.min !== undefined && option.max !== undefined;
+  const sliderMin = option.sliderMin ?? option.min;
+  const sliderMax = option.sliderMax ?? option.max;
+  const hasRange = sliderMin !== undefined && sliderMax !== undefined;
   const useSlider = showSlider && hasRange;
   const sliderValue = hasRange
-    ? Math.min(option.max!, Math.max(option.min!, current ?? 0))
+    ? Math.min(sliderMax, Math.max(sliderMin, current ?? 0))
     : current ?? 0;
   const step = option.step || 1;
 
@@ -111,8 +113,8 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
               aria-label={`${option.name} slider`}
               value={[sliderValue]}
               onValueChange={([v]) => setValue(option.id, v)}
-              min={option.min}
-              max={option.max}
+              min={sliderMin}
+              max={sliderMax}
               step={option.step || 1}
               className="min-w-0 flex-1"
             />

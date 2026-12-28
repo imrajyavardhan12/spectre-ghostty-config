@@ -125,6 +125,17 @@ describe("validateSharedConfig", () => {
     expect(result.config).toEqual({});
   });
 
+  it("drops the palette colors Ghostty can't read, which older links can hold, and keeps the rest", () => {
+    expect(validateSharedConfig({ palette: ["1=#ff00", "2=#00ff00"] })).toEqual({
+      config: { palette: ["2=#00ff00"] },
+      dropped: [],
+    });
+    expect(validateSharedConfig({ palette: ["1=#ff00"] })).toEqual({
+      config: {},
+      dropped: [{ key: "palette", reason: "invalid value shape" }],
+    });
+  });
+
   it("accepts a keybind array of trigger=action strings", () => {
     const result = validateSharedConfig({
       keybind: ["ctrl+c=copy_to_clipboard", "ctrl+v=paste_from_clipboard"],

@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ValidationMessages } from "./ValidationMessages";
+import { useColorDraft } from "./use-color-draft";
 import type { ColorOption } from "@/lib/schema/types";
 import { hasValidationErrors, validateConfigValue } from "@/lib/utils/config-validation";
 import { toCssColor, toPickerColor } from "@/lib/utils/ghostty-color";
@@ -30,40 +31,21 @@ interface ColorFieldProps {
 }
 
 /**
- * A swatch that opens a picker, beside a text field. Typing reaches the config only once the
- * text is a color Ghostty accepts. The typed text stays on screen while the field is being
- * edited, so "medium" doesn't swallow the space in "medium spring green". A change from
- * elsewhere, such as undo or reset, replaces it. The swatch paints the value Ghostty gives a
+ * A swatch that opens a picker, beside a text field. The swatch paints the value Ghostty gives a
  * color; values that aren't colors, like "cell-background", leave it blank.
  */
 export function ColorField({ option, id, label, value, onChange }: ColorFieldProps) {
   const [open, setOpen] = useState(false);
-  // `base` is the stored value the text was typed over; if it moves, the text is stale.
-  const [draft, setDraft] = useState<{ text: string; base: string } | null>(null);
-
-  const draftResult = draft === null ? null : validateConfigValue(option, draft.text);
-  const draftIsCurrent =
-    draft !== null &&
-    draftResult !== null &&
-    (hasValidationErrors(draftResult)
-      ? draft.base === value
-      : String(draftResult.normalizedValue ?? draft.text) === value);
-  const shown = draftIsCurrent ? draft.text : value;
-
-  const validation = draftIsCurrent && draftResult ? draftResult : validateConfigValue(option, shown);
+  const { shown, validation, type, clearDraft } = useColorDraft({
+    value,
+    validate: (text) => validateConfigValue(option, text),
+    onChange,
+  });
   const hasErrors = hasValidationErrors(validation);
   const cssColor = hasErrors || shown === "" ? null : toCssColor(shown);
 
-  function type(next: string) {
-    const result = validateConfigValue(option, next);
-    setDraft({ text: next, base: value });
-    if (!hasValidationErrors(result)) {
-      onChange(String(result.normalizedValue ?? next));
-    }
-  }
-
   function pick(color: string) {
-    setDraft(null);
+    clearDraft();
     onChange(color);
   }
 
@@ -130,7 +112,7 @@ export function ColorField({ option, id, label, value, onChange }: ColorFieldPro
           type="text"
           value={shown}
           onChange={(e) => type(e.target.value)}
-          onBlur={() => setDraft(null)}
+          onBlur={clearDraft}
           placeholder="Default"
           aria-invalid={hasErrors}
           spellCheck={false}

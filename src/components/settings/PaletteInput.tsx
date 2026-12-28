@@ -9,10 +9,13 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { SettingWrapper } from "./SettingWrapper";
+import { ValidationMessages } from "./ValidationMessages";
+import { useColorDraft } from "./use-color-draft";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
 import { PaletteOption } from "@/lib/schema/types";
 import { DEFAULT_ANSI_COLORS } from "@/lib/ghostty/preview-colors";
-import { getPaletteColor, normalizePaletteEntries, setPaletteColor } from "@/lib/utils/palette";
+import { hasValidationErrors, validateGhosttyColor, type ConfigValidationResult } from "@/lib/utils/config-validation";
+import { getPaletteColor, normalizePaletteColor, normalizePaletteEntries, setPaletteColor } from "@/lib/utils/palette";
 import { toCssColor, toPickerColor } from "@/lib/utils/ghostty-color";
 
 interface PaletteInputProps {
@@ -32,10 +35,6 @@ export function PaletteInput({ option }: PaletteInputProps) {
   const modified = useIsModified(option.id);
 
   const [editingIndex, setEditingIndex] = useState<number | null>(null);
-
-  const getColor = (index: number): string => {
-    return getPaletteColor(value, index) || DEFAULT_ANSI_COLORS[index];
-  };
 
   const setColor = (index: number, color: string) => {
     const newPalette = setPaletteColor(value, index, color);
@@ -70,7 +69,7 @@ export function PaletteInput({ option }: PaletteInputProps) {
               <PaletteColorButton
                 key={index}
                 index={index}
-                color={getColor(index)}
+                color={getPaletteColor(value, index) ?? ""}
                 name={COLOR_NAMES[index]}
                 isEditing={editingIndex === index}
                 onEdit={() => setEditingIndex(index)}
@@ -91,7 +90,7 @@ export function PaletteInput({ option }: PaletteInputProps) {
               <PaletteColorButton
                 key={index}
                 index={index}
-                color={getColor(index)}
+                color={getPaletteColor(value, index) ?? ""}
                 name={COLOR_NAMES[index]}
                 isEditing={editingIndex === index}
                 onEdit={() => setEditingIndex(index)}
@@ -106,32 +105,30 @@ export function PaletteInput({ option }: PaletteInputProps) {
   );
 }
 
-interface PaletteColorButtonProps {
+interface PaletteColorProps {
   index: number;
-  color: string;
   name: string;
-  isEditing: boolean;
-  onEdit: () => void;
-  onClose: () => void;
+  /** The color that is set, or "" for Ghostty's own. */
+  color: string;
   onChange: (color: string) => void;
 }
 
-function PaletteColorButton({
-  index,
-  color,
-  name,
-  isEditing,
-  onEdit,
-  onClose,
-  onChange,
-}: PaletteColorButtonProps) {
+interface PaletteColorButtonProps extends PaletteColorProps {
+  isEditing: boolean;
+  onEdit: () => void;
+  onClose: () => void;
+}
+
+function PaletteColorButton({ isEditing, onEdit, onClose, ...props }: PaletteColorButtonProps) {
+  const { index, name, color } = props;
   return (
     <Popover open={isEditing} onOpenChange={(open) => !open && onClose()}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
+          aria-label={`Choose ${name}, color ${index}`}
           className="h-10 w-10 p-0 relative group"
-          style={{ backgroundColor: toCssColor(color) }}
+          style={{ backgroundColor: toCssColor(color || DEFAULT_ANSI_COLORS[index]) }}
           onClick={onEdit}
         >
           <span className="absolute -bottom-5 left-1/2 -translate-x-1/2 text-[10px] text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap">
@@ -139,25 +136,48 @@ function PaletteColorButton({
           </span>
         </Button>
       </PopoverTrigger>
-      <PopoverContent className="w-auto p-3" align="start">
-        <div className="space-y-2">
-          <p className="text-sm font-medium">{name}</p>
-          <p className="text-xs text-muted-foreground">Palette index: {index}</p>
-          <input
-            type="color"
-            value={toPickerColor(color)}
-            onChange={(e) => onChange(e.target.value)}
-            className="h-24 w-24 cursor-pointer rounded border-0"
-          />
-          <Input
-            type="text"
-            value={color}
-            onChange={(e) => onChange(e.target.value)}
-            placeholder="#000000"
-            className="font-mono text-sm"
-          />
-        </div>
+      <PopoverContent className="w-56 p-3" align="start" aria-label={`${name}, color ${index}`}>
+        <PaletteColorFields {...props} />
       </PopoverContent>
     </Popover>
+  );
+}
+
+function validatePaletteColor(text: string): ConfigValidationResult {
+  const result = validateGhosttyColor(text);
+  return hasValidationErrors(result) ? result : { ...result, normalizedValue: normalizePaletteColor(text) };
+}
+
+function PaletteColorFields({ index, name, color, onChange }: PaletteColorProps) {
+  const { shown, validation, type, clearDraft } = useColorDraft({ value: color, validate: validatePaletteColor, onChange });
+  const defaultColor = DEFAULT_ANSI_COLORS[index];
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">{name}</p>
+      <p className="text-xs text-muted-foreground">Palette index: {index}</p>
+      <input
+        type="color"
+        aria-label={`${name} picker`}
+        value={toPickerColor(color || defaultColor)}
+        onChange={(e) => {
+          clearDraft();
+          onChange(e.target.value);
+        }}
+        className="block h-24 w-full cursor-pointer rounded border-0"
+      />
+      <Input
+        type="text"
+        aria-label={`${name} value`}
+        value={shown}
+        onChange={(e) => type(e.target.value)}
+        onBlur={clearDraft}
+        placeholder={defaultColor}
+        aria-invalid={hasValidationErrors(validation)}
+        spellCheck={false}
+        className="font-mono text-sm"
+      />
+      <ValidationMessages result={validation} />
+    </div>
   );
 }
