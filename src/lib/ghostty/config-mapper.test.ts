@@ -17,6 +17,13 @@ describe('config mapper', () => {
       expect(options.fontFamily).toBe('"Fira Code", "Symbols Nerd Font", "JetBrains Mono", monospace');
     });
 
+    it('quotes names that mean something else to CSS, which would ignore the whole font', () => {
+      for (const name of ['default', 'inherit', 'initial', 'unset', 'revert']) {
+        expect(mapConfigToTerminalOptions({ 'font-family': name }).fontFamily).toBe(`"${name}", "JetBrains Mono", monospace`);
+      }
+      expect(mapConfigToTerminalOptions({ 'font-family': 'monospace' }).fontFamily).toBe('monospace, "JetBrains Mono", monospace');
+    });
+
     it('reads a single font-family value as one name', () => {
       // Unquoted, a name starting with a digit isn't valid CSS and the canvas would ignore the whole font.
       const options = mapConfigToTerminalOptions({ 'font-family': '0xProto' });

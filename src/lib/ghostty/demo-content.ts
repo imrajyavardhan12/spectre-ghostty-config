@@ -1,4 +1,4 @@
-import { highlight } from "./preview-screen";
+import { highlight, OVERLINE } from "./preview-screen";
 
 const ESC = "\x1b";
 const CSI = `${ESC}[`;
@@ -135,7 +135,7 @@ export function generateDemoContent(
   palette.push(`  ${DIM}Bright:${RESET}  ${FG_BRIGHT_BLACK}███${FG_BRIGHT_RED}███${FG_BRIGHT_GREEN}███${FG_BRIGHT_YELLOW}███${FG_BRIGHT_BLUE}███${FG_BRIGHT_MAGENTA}███${FG_BRIGHT_CYAN}███${FG_BRIGHT_WHITE}███${RESET}`);
 
   const styles: string[] = [];
-  styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
+  styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}  ${OVERLINE}Overline${RESET}`);
   styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}  ${SELECTED}Selected${RESET}`);
   styles.push(`  ${FOUND}Search match${RESET}  ${FOUND_CURRENT}Current match${RESET}  ${BG_BLUE}Background${RESET}`);
 
@@ -213,8 +213,8 @@ function generateCompactDemoContent(
   const styles: string[] = [];
   styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
   styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}`);
-  styles.push(`  ${SELECTED}Selected${RESET}  ${BG_BLUE}Background${RESET}`);
-  styles.push(`  ${FOUND}Match${RESET}  ${FOUND_CURRENT}Current match${RESET}`);
+  styles.push(`  ${OVERLINE}Overline${RESET}  ${SELECTED}Selected${RESET}  ${FOUND}Match${RESET}`);
+  styles.push(`  ${FOUND_CURRENT}Current match${RESET}  ${BG_BLUE}Background${RESET}`);
 
   const session: string[] = [];
   session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);

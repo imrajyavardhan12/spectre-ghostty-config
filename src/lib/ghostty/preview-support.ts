@@ -30,6 +30,18 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["palette", null],
   ["palette-generate", "It needs a theme or a palette color to start from."],
   ["palette-harmonious", "It only changes light themes, with the extended palette generated."],
+  ["adjust-cell-width", null],
+  ["adjust-cell-height", null],
+  ["adjust-font-baseline", null],
+  ["adjust-underline-position", null],
+  ["adjust-underline-thickness", null],
+  ["adjust-strikethrough-position", null],
+  ["adjust-strikethrough-thickness", null],
+  ["adjust-overline-position", "Use pixels. A percentage does nothing, because Ghostty starts from 0."],
+  ["adjust-overline-thickness", null],
+  ["adjust-cursor-thickness", "You only see it with a bar, underline or hollow block cursor."],
+  ["adjust-cursor-height", "You don't see it with an underline cursor."],
+  ["adjust-box-thickness", "A small preview leaves out the only box line, the one under the title."],
 ]);
 
 export const PREVIEWED_SETTING_IDS = [...PREVIEWED_SETTINGS.keys()];

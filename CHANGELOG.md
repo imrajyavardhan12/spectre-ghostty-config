@@ -14,7 +14,8 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Added
 
 - The preview shows 12 more settings: `cursor-text`, `cursor-opacity`, `bold-color`, `faint-opacity`, `minimum-contrast`, `background-opacity-cells`, the four search colors, `palette-generate` and `palette-harmonious`. It also shows colors 16 to 255 of `palette`, and the hollow block cursor.
-- The preview's sample has the extended palette, search matches, text on a background color, and text under the cursor.
+- The preview shows 12 `adjust-*` settings: the width and height of a cell, the baseline, the position and thickness of underlines, strikethroughs and overlines, the thickness of box lines, and the thickness and height of the cursor.
+- The preview's sample has an overline, the extended palette, search matches, text on a background color, and text under the cursor.
 
 ### Changed
 
@@ -24,6 +25,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 - `cell-foreground` and `cell-background` take the colors of each cell in the preview, not the window's.
 - The palette editor shows Ghostty's own colors where none is set. It showed another palette, with `#cc0000` as red instead of `#cc6666`.
+- A `font-family` whose name CSS reserves, such as `default`, no longer keeps the preview from using its fonts.
 - The palette editor stores a typed color only once it is one Ghostty reads, and says why until then. It saved half-typed colors such as `#ff00`. Clearing the text goes back to the default color. Colors saved or shared that way are dropped, as Ghostty skips them.
 - The palette editor's buttons and fields have names for screen readers.
 - The font size warning gives Ghostty's own limits, 1 and 255, instead of 4 and 128, and says that they apply when Ghostty reloads the config. `quick-terminal-animation-duration` no longer warns below 0 and above 10, because Ghostty has no such limits.

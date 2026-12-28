@@ -27,10 +27,23 @@ const SAMPLES: Record<string, unknown> = {
   palette: ["200=#00ff00"],
   "palette-generate": true,
   "palette-harmonious": true,
+  "adjust-cell-width": "2",
+  "adjust-cell-height": "20%",
+  "adjust-font-baseline": "3",
+  "adjust-underline-position": "2",
+  "adjust-underline-thickness": "2",
+  "adjust-strikethrough-position": "3",
+  "adjust-strikethrough-thickness": "2",
+  "adjust-overline-position": "2",
+  "adjust-overline-thickness": "2",
+  "adjust-cursor-thickness": "3",
+  "adjust-cursor-height": "-6",
+  "adjust-box-thickness": "3",
 };
 
 // What else has to be set for some of them to do anything, in Ghostty too.
 const NEEDS: Record<string, Record<string, unknown>> = {
+  "adjust-cursor-thickness": { "cursor-style": "bar" },
   "background-opacity-cells": { "background-opacity": 0.5 },
   "palette-generate": { palette: ["1=#cc6666"] },
   "palette-harmonious": { palette: ["1=#cc6666"], "palette-generate": true, background: "#ffffff", foreground: "#000000" },
