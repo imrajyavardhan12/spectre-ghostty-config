@@ -1,6 +1,8 @@
 import type { ConfigOption } from "@/lib/schema/types";
+import { isGhosttyColorText } from "@/lib/utils/ghostty-color";
 import { findKeybindDelimiter } from "@/lib/utils/keybind-validation";
 import { integerRange, validateConfigValue } from "@/lib/utils/config-validation";
+import { parsePaletteEntry } from "@/lib/utils/palette";
 import { hasTextFormat } from "@/lib/utils/text-formats";
 import { repairWordChars } from "@/lib/utils/word-chars";
 
@@ -33,6 +35,14 @@ export function repairSavedValue(option: ConfigOption | undefined, value: unknow
     return validateConfigValue(option, text).valid ? text : undefined;
   }
   return value;
+}
+
+/** Up to 0.8.0 the palette editor stored half-typed colors such as "#ff00". Ghostty skips those lines, so they go. */
+export function repairSavedPalette(entries: string[]): string[] {
+  return entries.filter((entry) => {
+    const color = parsePaletteEntry(entry)?.color;
+    return color !== undefined && isGhosttyColorText(color);
+  });
 }
 
 /** Up to 0.7.3 the action picker offered `text` for the format Ghostty calls `plain`, and Ghostty rejects the line. */

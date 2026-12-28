@@ -157,13 +157,14 @@ function validateNumberValue(option: NumberOption, value: unknown): ConfigValida
   }
 
   const warnings: string[] = [];
+  const when = option.limitedOnReload ? " when it reloads the config" : "";
 
   if (option.min !== undefined && numericValue < option.min) {
-    warnings.push(`Ghostty will clamp values below ${option.min} up to ${option.min}.`);
+    warnings.push(`Ghostty will clamp values below ${option.min} up to ${option.min}${when}.`);
   }
 
   if (option.max !== undefined && numericValue > option.max) {
-    warnings.push(`Ghostty will clamp values above ${option.max} down to ${option.max}.`);
+    warnings.push(`Ghostty will clamp values above ${option.max} down to ${option.max}${when}.`);
   }
 
   return valid(numericValue, warnings);
