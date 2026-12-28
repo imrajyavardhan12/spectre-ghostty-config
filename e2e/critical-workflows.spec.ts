@@ -806,22 +806,26 @@ test("the preview renders built-in themes, following the system appearance for l
   await page.goto("/editor");
 
   const pane = page.getByRole("complementary", { name: "Preview and generated config" });
-  const terminalArea = pane.locator("canvas").locator("xpath=ancestor::div[contains(@style,'background-color')][1]");
+  /** The color and opacity in the corner of the terminal, where there is no text. */
+  const readBackground = () =>
+    pane.locator("canvas").evaluate((canvas: HTMLCanvasElement) => [
+      ...canvas.getContext("2d")!.getImageData(canvas.width - 1, 0, 1, 1).data,
+    ]);
   await expect(pane.locator("canvas")).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole("button", { name: "Configuration Presets" }).click();
   await page.getByRole("button", { name: "Aesthetic", exact: true }).click();
   await page.getByRole("button", { name: "Apply Tokyo Night preset" }).click();
   await page.keyboard.press("Escape");
-  // #1a1b26 at the preset's 95% opacity, over the page behind the preview.
-  await expect(terminalArea).toHaveCSS("background-color", "rgb(26, 27, 37)");
+  // #1a1b26 at the preset's 95% opacity.
+  await expect.poll(readBackground).toEqual([26, 27, 38, 242]);
 
   // light:Rose Pine Dawn,dark:Rose Pine resolves to the light side here.
   await page.getByRole("button", { name: "Configuration Presets" }).click();
   await page.getByRole("button", { name: "Aesthetic", exact: true }).click();
   await page.getByRole("button", { name: "Apply Rosé Pine preset" }).click();
   await page.keyboard.press("Escape");
-  await expect(terminalArea).toHaveCSS("background-color", "rgb(250, 244, 237)");
+  await expect.poll(readBackground).toEqual([250, 244, 237, 255]);
 
   // The export still contains the theme option, not copied colors.
   await pane.getByRole("tab", { name: /^Config/ }).click();
