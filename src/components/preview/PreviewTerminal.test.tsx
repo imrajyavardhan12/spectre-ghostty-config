@@ -37,7 +37,7 @@ describe('PreviewTerminal', () => {
         options={options}
         signature="same"
         getText={() => ''}
-        overlays={resolvePaneOverlays(config, props.platform ?? 'macos', options.colors, PANEL)}
+        overlays={resolvePaneOverlays(config, props.platform ?? 'macos', options.colors, PANEL.foreground)}
         panel={PANEL}
         platform="macos"
         onError={() => {}}

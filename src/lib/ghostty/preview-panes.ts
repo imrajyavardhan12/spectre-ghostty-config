@@ -71,7 +71,7 @@ export function resolvePaneOverlays(
   config: ConfigValues,
   platform: PreviewPlatform,
   colors: PreviewColors,
-  panel: PreviewWindow["panel"]
+  windowText: PreviewWindow["text"]
 ): PaneOverlays {
   const fill = config["unfocused-split-fill"];
   const kept = parseFloat(String(config["unfocused-split-opacity"]));
@@ -85,7 +85,7 @@ export function resolvePaneOverlays(
     // macOS goes by the color of the terminal, libadwaita by that of the window's text.
     scrollbarColor:
       platform === "linux"
-        ? `color-mix(in srgb, ${panel.foreground} 20%, transparent)`
+        ? `color-mix(in srgb, ${windowText} 20%, transparent)`
         : isLight(colors.background) ? "rgb(0 0 0 / 50%)" : "rgb(255 255 255 / 50%)",
     // On Linux it only shows under the mouse, whatever the setting.
     hasDragHandle: platform === "macos" && config["drag-handle"] === "always",

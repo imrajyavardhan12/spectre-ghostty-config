@@ -109,14 +109,14 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const { colors } = options;
   const prefersDark = useMediaQuery(DARK_QUERY);
   const hasSplit = extras.includes("split");
-  const { bars, bottomBars, radius, divider, panel, backdrop } = resolvePreviewWindow(
+  const { bars, bottomBars, radius, divider, panel, text, backdrop } = resolvePreviewWindow(
     config, platform, colors, prefersDark, extras.includes("tabs")
   );
   const shared = {
     ghostty: loadingState === "ready" ? ghostty : null,
     options,
     signature: `${previewSignature} ${fontArrivals}`,
-    overlays: resolvePaneOverlays(config, platform, colors, panel),
+    overlays: resolvePaneOverlays(config, platform, colors, text),
     panel,
     platform,
     onError: fail,

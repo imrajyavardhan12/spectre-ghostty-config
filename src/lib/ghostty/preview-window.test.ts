@@ -75,6 +75,7 @@ describe('resolvePreviewWindow', () => {
         // The color of the terminal, 40% darker.
         divider: '#181a1f',
         panel: { background: '#1e1e1e', foreground: 'rgb(255 255 255 / 85%)' },
+        text: 'rgb(255 255 255 / 85%)',
         bars: [{
           kind: 'macos', background: '#282c34', foreground: 'rgb(255 255 255 / 85%)', shadow: null,
           title: 'Ghostty Preview', subtitle: null, font: null, hasButtons: true, hasFolderIcon: false, tabs: null,
@@ -309,6 +310,25 @@ describe('resolvePreviewWindow', () => {
       // This theme gives the title bar a color of its own.
       expect(backgrounds({ ...seeThrough, 'window-theme': 'ghostty' })).toEqual(['#282c34', 'transparent']);
       expect(resolve('linux', seeThrough).divider).toBe('#434347');
+    });
+
+    it('has white text right on a see-through window, also on a light one', () => {
+      const light = { background: LIGHT, 'gtk-toolbar-style': 'flat' };
+      const seeThrough = { ...light, 'background-opacity': 0.9 };
+      const text = (config: ConfigValues) => {
+        const window = resolve('linux', config, false, true);
+        return [window.text, ...window.bars.map(({ foreground }) => foreground)];
+      };
+
+      expect(text(light)).toEqual(Array(3).fill('rgb(0 0 6 / 80%)'));
+      expect(text(seeThrough)).toEqual(Array(3).fill('#ffffff'));
+      expect(resolve('linux', seeThrough, false).divider).toBe('#fbfbfc');
+      // The label with the size, and a raised bar, bring their own.
+      expect(resolve('linux', seeThrough, false).panel.foreground).toBe('rgb(0 0 6 / 80%)');
+      expect(bar('linux', { ...seeThrough, 'gtk-toolbar-style': 'raised' }, false).foreground).toBe('rgb(0 0 6 / 80%)');
+      // In this theme only the title bar has a color.
+      const themed = { ...seeThrough, 'window-theme': 'ghostty', foreground: '#111111' };
+      expect(text(themed)).toEqual(['#ffffff', '#111111', '#ffffff']);
     });
 
     it('leaves the macOS settings alone', () => {

@@ -130,6 +130,8 @@ export interface PreviewWindow {
   divider: string;
   /** What the system draws over the terminal in, such as the label with its size. */
   panel: { background: string; foreground: string };
+  /** The color of text and symbols right on the window. */
+  text: string;
   /** How round its corners are, in CSS pixels. */
   radius: number;
   /** What to do to the desktop behind a see-through window, or null when nothing shows through. */
@@ -227,6 +229,7 @@ const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) =
     // `darken` in the app: less of every channel.
     divider: resolveDivider(config, () => mixOver("#000000", colors.background, hasLightTerminal ? 0.08 : 0.4)),
     panel: { background: look.panel, foreground: look.foreground },
+    text: look.foreground,
   };
 
   // Without decorations a window has no frame at all. With a hidden title bar it keeps the rest. Neither can have tabs.
@@ -274,16 +277,20 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
     foreground: look.foreground,
   };
   const panel = own ?? { background: look.window, foreground: look.foreground };
-  // The window has no background then, and a flat bar has none of its own. The Ghostty theme gives the title bar one.
+  // Ghostty then takes the `background` class off the window, which also has its text color. GTK's own is white, on
+  // light windows too. A flat bar has neither of its own, but the Ghostty theme gives the title bar both.
   const isSeeThrough = colors.backgroundOpacity < 1;
-  const flatBackground = isSeeThrough && toolbar === "flat" ? { background: "transparent" } : {};
+  const text = isSeeThrough ? "#ffffff" : panel.foreground;
+  const flatColors = isSeeThrough && toolbar === "flat" ? { background: "transparent", foreground: text } : {};
   const frame = {
     divider: resolveDivider(config, () => {
       // 15% of the text color, which is itself 80% black in a light window.
+      if (isSeeThrough) return mixOver(text, panel.background, 0.15);
       if (own) return mixOver(own.foreground, own.background, 0.15);
       return light ? mixOver("#000006", look.window, 0.12) : mixOver("#ffffff", look.window, 0.15);
     }),
     panel,
+    text,
   };
 
   const shade = `rgb(0 0 6 / ${look.shade / 2})`;
@@ -313,9 +320,9 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const hasTabBar = showTabBar !== "never" && (showTabBar === "always" || titles.length > 1);
   // Tabs in the title bar stay, whoever draws the frame around them, and keep the button that closes the window.
   const tabBars: TitleBar[] = hasTabsInTitleBar
-    ? [{ ...shared, ...barColors, ...(own ? {} : flatBackground), kind: "gtk-tabs", tabs }]
+    ? [{ ...shared, ...barColors, ...(own ? {} : flatColors), kind: "gtk-tabs", tabs }]
     : hasTabBar
-      ? [{ ...shared, ...barColors, ...flatBackground, kind: "gtk-tab-bar", tabs }]
+      ? [{ ...shared, ...barColors, ...flatColors, kind: "gtk-tab-bar", tabs }]
       : [];
 
   const isFramed = hasDecoration(config["window-decoration"]);
@@ -325,7 +332,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const headerBars: TitleBar[] = hasHeaderBar
     ? [
         {
-          ...shared, ...barColors, ...(own ? {} : flatBackground),
+          ...shared, ...barColors, ...(own ? {} : flatColors),
           kind: "gtk", subtitle, font: readTitleFont(config, "linux"),
         },
       ]

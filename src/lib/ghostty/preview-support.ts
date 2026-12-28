@@ -31,7 +31,7 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["background-blur", "You only see it with a background opacity below 1. On Linux, your desktop has to support it."],
   ["background-image", "The preview shows a sample picture. It can't open files on your computer."],
   ["background-image-opacity", PICTURE_HINT],
-  ["background-image-position", `${PICTURE_HINT} It does nothing with the Stretch fit.`],
+  ["background-image-position", `${PICTURE_HINT} With Contain or Cover the picture only moves along one side, and with Stretch not at all.`],
   ["background-image-fit", PICTURE_HINT],
   ["background-image-repeat", `${PICTURE_HINT} You only see it where the picture leaves room.`],
   ["selection-background", null],
