@@ -307,8 +307,8 @@ describe('resolvePreviewWindow', () => {
       expect(backgrounds({ 'gtk-toolbar-style': 'flat' })).toEqual(['#222226', '#222226']);
       expect(backgrounds({ 'background-opacity': 0.9 })).toEqual(['#2e2e32', '#2e2e32']);
       expect(backgrounds(seeThrough)).toEqual(['transparent', 'transparent']);
-      // This theme gives the title bar a color of its own.
-      expect(backgrounds({ ...seeThrough, 'window-theme': 'ghostty' })).toEqual(['#282c34', 'transparent']);
+      // This theme gives the bars a color of their own.
+      expect(backgrounds({ ...seeThrough, 'window-theme': 'ghostty' })).toEqual(['#282c34', '#282c34']);
       expect(resolve('linux', seeThrough).divider).toBe('#434347');
     });
 
@@ -326,9 +326,9 @@ describe('resolvePreviewWindow', () => {
       // The label with the size, and a raised bar, bring their own.
       expect(resolve('linux', seeThrough, false).panel.foreground).toBe('rgb(0 0 6 / 80%)');
       expect(bar('linux', { ...seeThrough, 'gtk-toolbar-style': 'raised' }, false).foreground).toBe('rgb(0 0 6 / 80%)');
-      // In this theme only the title bar has a color.
+      // In this theme the bars have one.
       const themed = { ...seeThrough, 'window-theme': 'ghostty', foreground: '#111111' };
-      expect(text(themed)).toEqual(['#ffffff', '#111111', '#ffffff']);
+      expect(text(themed)).toEqual(['#ffffff', '#111111', '#111111']);
     });
 
     it('leaves the macOS settings alone', () => {

@@ -278,10 +278,11 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   };
   const panel = own ?? { background: look.window, foreground: look.foreground };
   // Ghostty then takes the `background` class off the window, which also has its text color. GTK's own is white, on
-  // light windows too. A flat bar has neither of its own, but the Ghostty theme gives the title bar both.
+  // light windows too. A flat bar has neither of its own, but the Ghostty theme gives every bar both.
   const isSeeThrough = colors.backgroundOpacity < 1;
   const text = isSeeThrough ? "#ffffff" : panel.foreground;
-  const flatColors = isSeeThrough && toolbar === "flat" ? { background: "transparent", foreground: text } : {};
+  const flatColors =
+    isSeeThrough && toolbar === "flat" && !own ? { background: "transparent", foreground: text } : {};
   const frame = {
     divider: resolveDivider(config, () => {
       // 15% of the text color, which is itself 80% black in a light window.
@@ -320,7 +321,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const hasTabBar = showTabBar !== "never" && (showTabBar === "always" || titles.length > 1);
   // Tabs in the title bar stay, whoever draws the frame around them, and keep the button that closes the window.
   const tabBars: TitleBar[] = hasTabsInTitleBar
-    ? [{ ...shared, ...barColors, ...(own ? {} : flatColors), kind: "gtk-tabs", tabs }]
+    ? [{ ...shared, ...barColors, ...flatColors, kind: "gtk-tabs", tabs }]
     : hasTabBar
       ? [{ ...shared, ...barColors, ...flatColors, kind: "gtk-tab-bar", tabs }]
       : [];
@@ -332,7 +333,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const headerBars: TitleBar[] = hasHeaderBar
     ? [
         {
-          ...shared, ...barColors, ...(own ? {} : flatColors),
+          ...shared, ...barColors, ...flatColors,
           kind: "gtk", subtitle, font: readTitleFont(config, "linux"),
         },
       ]
