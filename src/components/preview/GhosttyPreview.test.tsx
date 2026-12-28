@@ -51,13 +51,17 @@ vi.mock('@/lib/ghostty/preview-renderer', () => ({
       throw new Error('drawing failed');
     }
     const { cols } = mocks;
-    const drawing = { options, box, text: getText(cols, 34), paint: vi.fn() };
+    const drawing = { options, box, text: getText(cols, 34, true), paint: vi.fn() };
     mocks.drawings.push(drawing);
     return { cols, rows: 34, paint: drawing.paint };
   },
 }));
 
+const getWindow = () => document.querySelector<HTMLElement>('[data-preview-window]')!;
+const getTitleBar = () => document.querySelector<HTMLElement>('[data-preview-title-bar]');
+
 function resetMocks() {
+  localStorage.removeItem('spectre-preview-platform');
   mocks.initGhosttyMock.mockReset();
   // Only passed on, so any object will do.
   mocks.initGhosttyMock.mockResolvedValue({});
@@ -291,27 +295,75 @@ describe('GhosttyPreview lifecycle', () => {
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
     expect(mocks.drawings[0].options.colors).toMatchObject({ background: '#282c34', foreground: '#ffffff' });
-    expect(screen.getByText(/^Ghostty Preview/).closest('.rounded-xl')).toHaveStyle({ backgroundColor: '#282c34' });
+    expect(getWindow()).toHaveStyle({ backgroundColor: '#282c34' });
   });
 
-  // The macOS title is softer than the Linux one: white at 60% over the background, against plain white.
   it.each([
-    ['MacIntel', '#a9abae'],
-    ['Linux x86_64', '#ffffff'],
-  ])('draws a readable title on %s', (platform, color) => {
-    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(platform);
+    ['MacIntel', 'macos', 13, 'OS:\x1b[0m macOS'],
+    ['Win32', 'macos', 13, 'OS:\x1b[0m macOS'],
+    ['Linux x86_64', 'linux', 16, 'OS:\x1b[0m Linux'],
+  ])('starts as Ghostty looks on %s', async (navigatorPlatform, platform, fontSize, label) => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue(navigatorPlatform);
     // jsdom names the machine the tests run on here.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
     render(<GhosttyPreview />);
-    const title = screen.getByText(/^Ghostty Preview/);
-    expect(title).toHaveStyle({ color });
+    await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
-    // The C64 theme's own colors are too close to each other for small text.
-    act(() => {
-      useConfigStore.getState().setValue('background', '#40318d');
-      useConfigStore.getState().setValue('foreground', '#7869c4');
-    });
-    expect(title).toHaveStyle({ color: '#ffffff' });
+    expect(getWindow()).toHaveAttribute('data-preview-window', platform);
+    expect(lastDrawing().options.fontSize).toBe(fontSize);
+    expect(lastDrawing().text).toContain(label);
+  });
+
+  it('switches to the other system, and remembers it', async () => {
+    vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
+    const { unmount } = render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.drawings).toHaveLength(1));
+    const choice = screen.getByRole('radiogroup', { name: 'Show the preview as on' });
+    expect(choice).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('radio', { name: 'Linux' }));
+    expect(getTitleBar()).toHaveAttribute('data-preview-title-bar', 'gtk');
+    expect(mocks.drawings).toHaveLength(2);
+    expect(lastDrawing().text).toContain('OS:\x1b[0m Linux');
+
+    unmount();
+    render(<GhosttyPreview />);
+    expect(screen.getByRole('radio', { name: 'Linux' })).toBeChecked();
+  });
+
+  it('draws the window by its settings, without drawing the terminal again', async () => {
+    localStorage.setItem('spectre-preview-platform', 'macos');
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.drawings).toHaveLength(1));
+    const set = (id: string, value: unknown) => act(() => useConfigStore.getState().setValue(id, value));
+    const part = (name: string) => getTitleBar()!.querySelector(`[data-part="${name}"]`);
+
+    expect(getWindow()).toHaveStyle({ borderRadius: '16px' });
+    expect([part('buttons') !== null, part('folder') !== null]).toEqual([true, false]);
+    set('title', 'Work');
+    set('macos-titlebar-style', 'native');
+    set('macos-window-buttons', 'hidden');
+    expect(getTitleBar()).toHaveTextContent('Work');
+    expect(screen.getByText('Work')).toHaveClass('font-bold');
+    set('window-title-font-family', 'Menlo');
+    expect(screen.getByText('Work')).not.toHaveClass('font-bold');
+    expect(getTitleBar()!.style.fontFamily).toMatch(/^"?Menlo"?, system-ui/);
+    expect([part('buttons') !== null, part('folder') !== null]).toEqual([false, true]);
+    set('window-decoration', 'none');
+    expect(getTitleBar()).toBeNull();
+    expect(getWindow().style.borderRadius).toMatch(/^0(px)?$/);
+    expect(mocks.drawings).toHaveLength(1);
+
+    set('window-decoration', 'auto');
+    set('window-subtitle', 'working-directory');
+    fireEvent.click(screen.getByRole('radio', { name: 'Linux' }));
+    expect(getTitleBar()).toHaveTextContent('Work/home/user');
+    set('gtk-titlebar-style', 'tabs');
+    expect(getTitleBar()).toHaveAttribute('data-preview-title-bar', 'gtk-tabs');
+    set('window-decoration', 'server');
+    const bars = [...document.querySelectorAll<HTMLElement>('[data-preview-title-bar]')];
+    expect(bars.map((bar) => bar.dataset.previewTitleBar)).toEqual(['desktop', 'gtk-tabs']);
   });
 
   it('fades only the background with background-opacity, not the text', async () => {
@@ -323,12 +375,10 @@ describe('GhosttyPreview lifecycle', () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
-    const previewWindow = screen
-      .getByText(/^Ghostty Preview/)
-      .closest('.rounded-xl');
+    const previewWindow = getWindow();
     // Halfway between #123456 and the page behind it.
     expect(previewWindow).toHaveStyle({ backgroundColor: '#132536' });
-    expect((previewWindow as HTMLElement).style.opacity).toBe('');
+    expect(previewWindow.style.opacity).toBe('');
     // The drawing gets both, as inverse text keeps the full color.
     expect(mocks.drawings[0].options.colors).toMatchObject({
       background: '#123456', backgroundOpacity: 0.5, foreground: '#ffffff',
@@ -344,9 +394,7 @@ describe('GhosttyPreview lifecycle', () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
-    const previewWindow = screen.getByText(/^Ghostty Preview/).closest('.rounded-xl');
-    expect(previewWindow).toHaveStyle({ backgroundColor: '#0000ff' });
-    expect(screen.getByText(/^Ghostty Preview/)).toHaveStyle({ color: '#ffffff' });
+    expect(getWindow()).toHaveStyle({ backgroundColor: '#0000ff' });
   });
 
   it('draws an edit at once, and only for settings the preview shows', async () => {
@@ -398,7 +446,6 @@ describe('GhosttyPreview pane', () => {
 
     expect(await screen.findByText('Live — updates as you edit')).toBeTruthy();
     expect(await screen.findByText('92×34')).toBeTruthy();
-    expect(screen.getByText('libghostty · wasm')).toBeTruthy();
   });
 
   it('draws a failure on the app surface, not the terminal colors, and offers the config', async () => {
@@ -487,7 +534,8 @@ describe('GhosttyPreview pane', () => {
       'font-family': ['Menlo'], 'font-size': 14, theme: '/a/theme/file', background: '#123456', foreground: '#eeeeee',
       'background-opacity': 0.5, 'selection-background': '#333333', 'selection-foreground': 'cell-foreground',
       'cursor-color': '#ff0000', 'cursor-text': '#000000', 'cursor-style': 'block_hollow', 'cursor-style-blink': true,
-      palette: ['1=#ff0000', '100=#00ff00'],
+      palette: ['1=#ff0000', '100=#00ff00'], 'window-theme': 'ghostty', 'macos-titlebar-style': 'native',
+      'window-titlebar-background': '#000000', 'window-titlebar-foreground': '#ffffff',
     }],
   ])('reads only the settings the editor marks as shown in the preview, with %s set', async (_, config) => {
     const read = new Set<string>();
@@ -503,8 +551,11 @@ describe('GhosttyPreview pane', () => {
     act(() => useConfigStore.setState({ config: new Proxy<Record<string, unknown>>(config, { get }) }));
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
+    // Each system has settings of its own.
+    for (const name of ['macOS', 'Linux']) fireEvent.click(screen.getByRole('radio', { name }));
 
-    expect([...read].sort()).toEqual([...PREVIEWED_SETTING_IDS].sort());
+    expect(PREVIEWED_SETTING_IDS).toEqual(expect.arrayContaining([...read]));
+    if (Object.keys(config).length > 0) expect([...read].sort()).toEqual([...PREVIEWED_SETTING_IDS].sort());
   });
 
   it('offers no View config button when the caller gave no way to open it', async () => {

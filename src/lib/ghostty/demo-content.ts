@@ -1,4 +1,5 @@
 import { highlight, OVERLINE } from "./preview-screen";
+import type { PreviewPlatform } from "./preview-window";
 
 const ESC = "\x1b";
 const CSI = `${ESC}[`;
@@ -12,6 +13,7 @@ const UNDERLINE = `${CSI}4m`;
 const INVERSE = `${CSI}7m`;
 const STRIKETHROUGH = `${CSI}9m`;
 
+const BG_GREEN = `${CSI}42m`;
 const BG_BLUE = `${CSI}44m`;
 
 const FG_BLACK = `${CSI}30m`;
@@ -87,30 +89,48 @@ function countRows(line: string, cols: number): number {
   return Math.max(1, Math.ceil(length / cols));
 }
 
+// Fewer rows go to the rest of the sample first: with this many, only the headings and the session are left out.
+const MIN_ROWS_FOR_STATUS_BAR = 14;
+
+/** A bar like tmux's on the last row. It reaches every edge there, which is what `window-padding-color` extends. */
+function getStatusBar(cols: number, rows: number): string {
+  const [left, right] = ["[0] 0:zsh*", '"ghostty"'];
+  // Cut to fit: one that wraps would scroll the screen.
+  const bar = (left + right.padStart(cols - left.length)).slice(0, cols);
+  // Written last, so the cursor goes back to where the prompt left it.
+  return `${CSI}${rows};1H${FG_BLACK}${BG_GREEN}${bar}${RESTORE_CURSOR}`;
+}
+
 /**
  * The parts one after the other, without as many as it takes to fit, so the top doesn't scroll away. Colors 0 to 15
- * are the last to stay. The cursor follows whatever is left.
+ * are the last to stay. The cursor follows whatever is left. The status bar needs a screen of a known size with room.
  */
-function joinToFit(parts: Part[], cols = Infinity, rows = Infinity): string {
+function joinToFit(parts: Part[], cols = Infinity, screenRows = Infinity, fillsWindow = true): string {
+  const hasStatusBar =
+    fillsWindow && Number.isFinite(cols) && Number.isFinite(screenRows) && screenRows >= MIN_ROWS_FOR_STATUS_BAR;
+  const rows = hasStatusBar ? screenRows - 1 : screenRows;
   let kept = parts;
   const height = () => kept.flatMap((part) => part.lines).reduce((sum, line) => sum + countRows(line, cols), 0);
   for (const { drop } of parts.filter((part) => part.drop !== undefined).sort((a, b) => a.drop! - b.drop!)) {
     if (height() <= rows) break;
     kept = kept.filter((part) => part.drop !== drop);
   }
-  return `${CSI}2J${CSI}H${kept.flatMap((part) => part.lines).join("\r\n")}`;
+  const text = `${CSI}2J${CSI}H${kept.flatMap((part) => part.lines).join("\r\n")}`;
+  return hasStatusBar ? text + getStatusBar(cols, screenRows) : text;
 }
 
 export function generateDemoContent(
   theme?: string | null,
-  os?: string,
+  os: PreviewPlatform = "macos",
   cols?: number,
-  rows?: number
+  rows?: number,
+  /** Whether the last row and column are at the edges of the window. */
+  fillsWindow = true
 ): string {
   const themeName = theme?.replace(CONTROL_CHARACTERS, "");
-  const osLabel = os === "linux" ? "Linux" : os === "windows" ? "Windows" : "macOS";
+  const osLabel = os === "linux" ? "Linux" : "macOS";
 
-  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, rows);
+  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, rows, fillsWindow);
 
   // The logo and what is beside and under it.
   const header: string[] = [];
@@ -176,7 +196,8 @@ export function generateDemoContent(
       { lines: [`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${TYPED}`], drop: 8 },
     ],
     cols,
-    rows
+    rows,
+    fillsWindow
   );
 }
 
@@ -185,18 +206,20 @@ function generateCompactDemoContent(
   themeName: string | null | undefined,
   osLabel: string,
   cols: number,
-  rows?: number
+  rows: number | undefined,
+  fillsWindow: boolean
 ): string {
-  const header: string[] = [];
+  const logo: string[] = [];
   const shownTheme = themeName ? fitName(themeName, cols - "  Theme: ".length) : themeName;
   const prompt = `${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$`;
 
-  header.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
-  header.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}`);
-  header.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}`);
-  header.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}`);
-  header.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}`);
-  header.push("");
+  logo.push(`${BOLD}${FG_MAGENTA}    ▄▄▄▄▄${RESET}`);
+  logo.push(`${BOLD}${FG_MAGENTA}   ▐█   ▀█▌${RESET}`);
+  logo.push(`${BOLD}${FG_MAGENTA}   ▐█▄▄▄█▌${RESET}`);
+  logo.push(`${BOLD}${FG_MAGENTA}   ▐█   █▌${RESET}`);
+  logo.push(`${BOLD}${FG_MAGENTA}    ▀▀▀▀▀${RESET}`);
+  logo.push("");
+  const header: string[] = [];
   header.push(`  ${BOLD}${FG_CYAN}Ghostty Terminal Preview${RESET}`);
   header.push(`  ${DIM}Powered by libghostty WASM${RESET}`);
   header.push(`  ${DIM}${"─".repeat(24)}${RESET}`);
@@ -241,20 +264,22 @@ function generateCompactDemoContent(
   return joinToFit(
     [
       { lines: [""], drop: 0 },
-      { lines: header, drop: 3 },
-      { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 5 },
+      { lines: logo, drop: 3 },
+      { lines: header, drop: 4 },
+      { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 6 },
       { lines: palette },
-      { lines: getExtendedPalette("  "), drop: 6 },
-      { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 5 },
-      { lines: styles, drop: 7 },
-      { lines: [""], drop: 5 },
-      { lines: session, drop: 4 },
+      { lines: getExtendedPalette("  "), drop: 7 },
+      { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 6 },
+      { lines: styles, drop: 8 },
+      { lines: [""], drop: 6 },
+      { lines: session, drop: 5 },
       { lines: listing, drop: 1 },
       { lines: status, drop: 2 },
-      { lines: [`  ${prompt} ${TYPED}`], drop: 8 },
+      { lines: [`  ${prompt} ${TYPED}`], drop: 9 },
     ],
     cols,
-    rows
+    rows,
+    fillsWindow
   );
 }
 

@@ -1,6 +1,7 @@
 import type { ConfigValues } from "@/lib/store/config-store";
 import { GHOSTTY_FONT } from "@/lib/ghostty/preview-font";
 import { parseCodepointMapEntry, parseGhosttyBoolean } from "@/lib/utils/text-formats";
+import type { PreviewPlatform } from "./preview-window";
 
 /**
  * Which font each character of the preview is drawn with, following `SharedGridSet.zig`, `Collection.zig` and
@@ -49,6 +50,7 @@ export interface PreviewFonts {
   breaksAtCursor: boolean;
 }
 
+// Names that stand for a font of the system. Linux knows them too, but to macOS they are fonts it doesn't have.
 const CSS_GENERIC_FONT_FAMILIES = new Set([
   "serif",
   "sans-serif",
@@ -65,10 +67,10 @@ const CSS_GENERIC_FONT_FAMILIES = new Set([
   "fangsong",
 ]);
 
-function formatCssFontFamily(family: string): string {
+export function formatCssFontFamily(family: string, platform: PreviewPlatform): string {
   const trimmed = family.trim();
 
-  if (CSS_GENERIC_FONT_FAMILIES.has(trimmed.toLowerCase())) {
+  if (platform === "linux" && CSS_GENERIC_FONT_FAMILIES.has(trimmed.toLowerCase())) {
     return trimmed;
   }
 
@@ -99,13 +101,13 @@ const KIND_STYLES: Record<Kind, FaceStyle> = {
   "bold-italic": { slant: "italic", weight: "bold" },
 };
 
-function resolveKind(config: ConfigValues, kind: Kind): KindSettings {
+function resolveKind(config: ConfigValues, kind: Kind, platform: PreviewPlatform): KindSettings {
   const suffix = kind === "regular" ? "" : `-${kind}`;
   const own = readList(config[`font-family${suffix}`]);
   const regular = readList(config["font-family"]);
   return {
     // Ghostty copies the regular families to a kind that has none.
-    families: (own.length > 0 ? own : regular).map(formatCssFontFamily),
+    families: (own.length > 0 ? own : regular).map((family) => formatCssFontFamily(family, platform)),
     canSynthesize: isFlagOn(config["font-synthetic-style"], kind),
     // The names of styles aren't read: a browser can't always tell whether a font has one.
     isOff: kind !== "regular" && String(config[`font-style-${kind}`]) === "false",
@@ -144,18 +146,18 @@ function resolveFeatures(value: unknown): string {
 }
 
 /** The font settings of a config. Which fonts that comes down to depends on the computer: see `createFaceFinder`. */
-export function resolvePreviewFonts(config: ConfigValues): PreviewFonts {
+export function resolvePreviewFonts(config: ConfigValues, platform: PreviewPlatform = "macos"): PreviewFonts {
   return {
     kinds: {
-      regular: resolveKind(config, "regular"),
-      bold: resolveKind(config, "bold"),
-      italic: resolveKind(config, "italic"),
-      "bold-italic": resolveKind(config, "bold-italic"),
+      regular: resolveKind(config, "regular", platform),
+      bold: resolveKind(config, "bold", platform),
+      italic: resolveKind(config, "italic", platform),
+      "bold-italic": resolveKind(config, "bold-italic", platform),
     },
     mappings: readList(config["font-codepoint-map"])
       .map(parseCodepointMapEntry)
       .filter((entry) => entry !== null)
-      .map(({ ranges, value }) => ({ ranges, family: value === "" ? null : formatCssFontFamily(value) }))
+      .map(({ ranges, value }) => ({ ranges, family: value === "" ? null : formatCssFontFamily(value, platform) }))
       .reverse(),
     features: resolveFeatures(config["font-feature"]),
     breaksAtCursor: isFlagOn(config["font-shaping-break"], "cursor"),

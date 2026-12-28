@@ -1,8 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import catalog from '../../../public/ghostty-themes.json';
 import {
-  contrastRatio,
   generateExtendedColors,
   getCellBackground,
   getCellForeground,
@@ -10,7 +8,6 @@ import {
   getShownBackground,
   PREVIEW_BACKDROP,
   resolvePreviewColors,
-  resolveTitleColor,
   XTERM_COLORS,
 } from './preview-colors';
 
@@ -90,7 +87,7 @@ describe('generateExtendedColors', () => {
   const { palette: ansi } = resolvePreviewColors({});
   const [black, white] = ['#000000', '#ffffff'];
   const corners = (colors: string[]) => [colors[0], colors[215]];
-  const grays = (colors: string[]) => colors.slice(216).map((color) => contrastRatio(color, black));
+  const grays = (colors: string[]) => colors.slice(216).map((color) => parseInt(color.slice(1), 16));
   const ascending = (values: number[]) => [...values].sort((a, b) => a - b);
 
   it('runs from the background to the foreground in a dark theme, harmonious or not', () => {
@@ -245,28 +242,5 @@ describe('the background of the window', () => {
     const css = readFileSync('src/app/globals.css', 'utf8');
     const dark = css.slice(css.indexOf('color-scheme: dark'));
     expect(/--background:\s*(#[0-9a-f]{6})/.exec(dark)?.[1]).toBe(PREVIEW_BACKDROP);
-  });
-});
-
-describe('resolveTitleColor', () => {
-  it('measures contrast as WCAG does', () => {
-    expect(contrastRatio('#000000', '#ffffff')).toBeCloseTo(21, 5);
-    expect(contrastRatio('#ffffff', '#767676')).toBeCloseTo(4.54, 2);
-  });
-
-  it('softens the text color where it stays readable, and uses more of it where it does not', () => {
-    expect(resolveTitleColor('#000000', '#ffffff', 0.6)).toBe('#999999');
-    // Rose Pine Dawn
-    expect(resolveTitleColor('#faf4ed', '#575279', 0.6)).toBe('#575279');
-    expect(resolveTitleColor('#ffffff', '#eeeeee', 0.6)).toBe('#000000');
-    expect(resolveTitleColor('#101010', '#202020', 0.6)).toBe('#ffffff');
-  });
-
-  it.each([0.6, 1])('is readable in every built-in theme at strength %d', (strength) => {
-    const faint = catalog.themes.filter(
-      ({ background, foreground }) =>
-        contrastRatio(resolveTitleColor(background, foreground, strength), background) < 4.5
-    );
-    expect(faint.map(({ name }) => name)).toEqual([]);
   });
 });

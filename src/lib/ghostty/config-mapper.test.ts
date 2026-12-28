@@ -21,7 +21,23 @@ describe('config mapper', () => {
       for (const name of ['default', 'inherit', 'initial', 'unset', 'revert']) {
         expect(mapConfigToTerminalOptions({ 'font-family': name }).fonts.kinds.regular.families).toEqual([`"${name}"`]);
       }
-      expect(mapConfigToTerminalOptions({ 'font-family': 'monospace' }).fonts.kinds.regular.families).toEqual(['monospace']);
+    });
+
+    it('takes a name such as monospace for a font of the system on Linux, and for one that is missing on macOS', () => {
+      const families = (platform: 'macos' | 'linux') =>
+        mapConfigToTerminalOptions({ 'font-family': 'monospace' }, false, platform).fonts.kinds.regular.families;
+
+      expect(families('linux')).toEqual(['monospace']);
+      expect(families('macos')).toEqual(['"monospace"']);
+    });
+
+    it('makes a point as big as it is on each system, and starts from the size Ghostty has there', () => {
+      const map = (platform: 'macos' | 'linux', config = {}) => mapConfigToTerminalOptions(config, false, platform);
+
+      expect([map('macos').fontSize, map('linux').fontSize]).toEqual([13, 16]);
+      expect(map('linux', { 'font-size': 15 }).fontSize).toBe(20);
+      expect(map('macos', { 'window-padding-x': '3,6' }).padding.sides).toMatchObject({ left: 3, right: 6 });
+      expect(map('linux', { 'window-padding-x': '3,6' }).padding.sides).toMatchObject({ left: 4, right: 8 });
     });
 
     it('reads a single font-family value as one name', () => {
@@ -103,6 +119,14 @@ describe('config mapper', () => {
       expect(getPreviewSignature({ palette: ['200=#123456'] })).not.toBe(base);
       expect(getPreviewSignature({ 'bold-color': 'bright' })).not.toBe(base);
       expect(getPreviewSignature({}, 'Dracula')).not.toBe(base);
+      expect(getPreviewSignature({ 'window-padding-x': '10' })).not.toBe(base);
+      expect(getPreviewSignature({ 'window-padding-balance': 'true' })).not.toBe(base);
+      expect(getPreviewSignature({ 'window-padding-color': 'extend' })).not.toBe(base);
+      // The sample names the system, whatever the sizes are.
+      const sized = { 'font-size': 12, 'window-padding-x': '0', 'window-padding-y': '0' };
+      expect(getPreviewSignature(sized, null, false, 'linux')).not.toBe(
+        getPreviewSignature({ ...sized, 'font-size': 16 }, null, false, 'macos')
+      );
     });
 
     it('normalizes equivalent color representations to the same signature', () => {

@@ -4,18 +4,21 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Ghostty } from "ghostty-web";
 import { Loader2, MonitorX, RefreshCw, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useConfigStore } from "@/lib/store/config-store";
 import { initGhostty } from "@/lib/ghostty/init";
 import { getPreviewSignature, mapConfigToTerminalOptions } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent } from "@/lib/ghostty/demo-content";
-import { getShownBackground, resolvePreviewColors, resolveTitleColor } from "@/lib/ghostty/preview-colors";
+import { getShownBackground, resolvePreviewColors } from "@/lib/ghostty/preview-colors";
 import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
 import { drawPreview } from "@/lib/ghostty/preview-renderer";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
-import { REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
+import { resolvePreviewWindow } from "@/lib/ghostty/preview-window";
+import { DARK_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
+import { PREVIEW_PLATFORMS, usePreviewPlatform } from "@/lib/hooks/use-preview-platform";
+import { PreviewTitleBar } from "./PreviewTitleBar";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
-import { detectClientOS, type ClientOS } from "@/lib/platform";
 
 interface GhosttyPreviewProps {
   /** Offered beside Retry when the preview can't start, so the config is one click away. */
@@ -32,7 +35,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const [loadingState, setLoadingState] = useState<LoadingState>("loading");
   const [ghostty, setGhostty] = useState<Ghostty | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [clientOS] = useState<ClientOS>(() => detectClientOS());
+  const [platform, choosePlatform] = usePreviewPlatform();
   const [fontArrivals, setFontArrivals] = useState(0);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
@@ -53,12 +56,12 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   // Label shown in the demo: a theme applied from the browser, else `theme`.
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
-  const previewSignature = getPreviewSignature(config, appliedTheme, reducedMotion);
+  const previewSignature = getPreviewSignature(config, appliedTheme, reducedMotion, platform);
   // A layout effect, so the drawing effect below always sees the values its signature was made from.
-  const latestRef = useRef({ config, appliedTheme, reducedMotion });
+  const latestRef = useRef({ config, appliedTheme, reducedMotion, platform });
   useLayoutEffect(() => {
-    latestRef.current = { config, appliedTheme, reducedMotion };
-  }, [config, appliedTheme, reducedMotion]);
+    latestRef.current = { config, appliedTheme, reducedMotion, platform };
+  }, [config, appliedTheme, reducedMotion, platform]);
 
   const fail = useCallback((reason: unknown) => {
     console.error("Failed to initialize Ghostty preview:", reason);
@@ -117,11 +120,11 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     if (loadingState !== "ready" || !ghostty || !canvas) return;
 
     const latest = latestRef.current;
-    const options = mapConfigToTerminalOptions(latest.config, latest.reducedMotion);
+    const options = mapConfigToTerminalOptions(latest.config, latest.reducedMotion, latest.platform);
     let drawing;
     try {
-      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows) =>
-        generateDemoContent(latest.appliedTheme, clientOS, cols, rows)
+      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows, fillsWindow) =>
+        generateDemoContent(latest.appliedTheme, latest.platform, cols, rows, fillsWindow)
       );
     } catch (reason) {
       // Only drawing can tell that it doesn't work.
@@ -140,48 +143,23 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       paint(cursorShown);
     }, CURSOR_BLINK_MS);
     return () => clearInterval(blink);
-  }, [loadingState, ghostty, box, previewSignature, fontArrivals, clientOS, fail]);
+  }, [loadingState, ghostty, box, previewSignature, fontArrivals, fail]);
 
   const colors = resolvePreviewColors(config);
-  const { foreground } = colors;
   const background = getShownBackground(colors);
-  const isGtkDecoration = clientOS === "linux";
-  const softTitleColor = resolveTitleColor(background, foreground, 0.6);
+  const prefersDark = useMediaQuery(DARK_QUERY);
+  const { bars, radius } = resolvePreviewWindow(config, platform, colors, prefersDark);
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5">
       <div
-        className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-border transition-all duration-300"
-        style={{ backgroundColor: background }}
+        data-preview-window={platform}
+        className="flex min-h-0 flex-1 flex-col overflow-hidden border border-border transition-[background-color,border-radius] duration-300 motion-reduce:transition-none"
+        style={{ backgroundColor: background, borderRadius: radius }}
       >
-        {/* Window chrome */}
-        <div className="flex items-center justify-between px-3 py-2.5 border-b border-white/10">
-          <div className="flex w-full items-center gap-2">
-            {!isGtkDecoration && (
-              <div className="flex gap-1.5" aria-hidden="true">
-                {[0, 1, 2].map((dot) => (
-                  <span
-                    key={dot}
-                    className="size-[9px] rounded-full"
-                    style={{ backgroundColor: foreground, opacity: 0.25 }}
-                  />
-                ))}
-              </div>
-            )}
-            <span
-              className={cn("text-xs", !isGtkDecoration && "ml-1")}
-              style={{ color: isGtkDecoration ? resolveTitleColor(background, foreground, 1) : softTitleColor }}
-            >
-              Ghostty Preview
-            </span>
-            <span className="flex-1" />
-            {loadingState === "ready" && gridSize && (
-              <span className="font-mono text-[11px]" style={{ color: softTitleColor }}>
-                {gridSize.cols}×{gridSize.rows}
-              </span>
-            )}
-          </div>
-        </div>
+        {bars.map((bar) => (
+          <PreviewTitleBar key={bar.kind} bar={bar} />
+        ))}
 
         {/* Terminal content */}
         <div
@@ -246,7 +224,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
           )}
 
           {/* The canvas is taken out of the flow, so its own size never holds the box open. */}
-          <div ref={containerRef} className="absolute inset-2 overflow-hidden">
+          <div ref={containerRef} className="absolute inset-0 overflow-hidden">
             <canvas
               ref={canvasRef}
               role="img"
@@ -281,7 +259,17 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
             ? "Preview unavailable"
             : "Loading preview"}
         <span className="flex-1" />
-        <span className="font-mono text-subtle-foreground">libghostty · wasm</span>
+        {loadingState === "ready" && gridSize && (
+          <span className="font-mono text-subtle-foreground">
+            {gridSize.cols}×{gridSize.rows}
+          </span>
+        )}
+        <SegmentedControl
+          aria-label="Show the preview as on"
+          value={platform}
+          onValueChange={choosePlatform}
+          options={PREVIEW_PLATFORMS}
+        />
       </div>
     </div>
   );

@@ -50,10 +50,36 @@ const SAMPLES: Record<string, unknown> = {
   "adjust-cursor-thickness": "3",
   "adjust-cursor-height": "-6",
   "adjust-box-thickness": "3",
+  "window-padding-x": "10",
+  "window-padding-y": "10",
+  "window-padding-balance": "equal",
+  "window-padding-color": "extend",
+};
+
+type Platform = "macos" | "linux";
+
+// The same for the window around the terminal, on the system where it does something.
+const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown]> = {
+  title: ["macos", "Work"],
+  "window-theme": ["linux", "light"],
+  "window-decoration": ["macos", "none"],
+  "window-title-font-family": ["macos", "Times"],
+  "window-subtitle": ["linux", "working-directory"],
+  "window-titlebar-background": ["linux", "#ff0000"],
+  "window-titlebar-foreground": ["linux", "#ff0000"],
+  "macos-titlebar-style": ["macos", "native"],
+  "macos-titlebar-proxy-icon": ["macos", "hidden"],
+  "macos-window-buttons": ["macos", "hidden"],
+  "gtk-titlebar": ["linux", false],
+  "gtk-titlebar-style": ["linux", "tabs"],
+  "gtk-toolbar-style": ["linux", "flat"],
 };
 
 // What else has to be set for some of them to do anything, in Ghostty too.
 const NEEDS: Record<string, Record<string, unknown>> = {
+  "window-titlebar-background": { "window-theme": "ghostty" },
+  "window-titlebar-foreground": { "window-theme": "ghostty" },
+  "macos-titlebar-proxy-icon": { "macos-titlebar-style": "native" },
   "adjust-cursor-thickness": { "cursor-style": "bar" },
   // The page's own copy of Inter, on every system. It has no italics.
   "font-synthetic-style": { "font-family": ["Inter"] },
@@ -66,54 +92,109 @@ interface Preview {
   page: Page;
   /** The terminal's pixels right now. */
   read: () => Promise<string>;
+  /** The pixels of the window with the terminal in it. */
+  readWindow: () => Promise<string>;
 }
 
 /**
  * Opens the editor with this config. Each page has a context of its own: pages that share one share the saved
  * config too.
  */
-async function openPreview(browser: Browser, config: Record<string, unknown>): Promise<Preview> {
+async function openPreview(browser: Browser, config: Record<string, unknown>, platform: Platform = "macos"): Promise<Preview> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.addInitScript((state) => {
+  await page.addInitScript(({ state, system }) => {
     localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
-  }, { config, appliedTheme: null });
+    localStorage.setItem("spectre-preview-platform", system);
+  }, { state: { config, appliedTheme: null }, system: platform });
   await page.goto("/editor");
   await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });
   const canvas = page.locator("canvas").first();
-  return { page, read: () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL()) };
+  return {
+    page,
+    read: () => canvas.evaluate((element: HTMLCanvasElement) => element.toDataURL()),
+    readWindow: async () => (await page.locator("[data-preview-window]").screenshot()).toString("base64"),
+  };
 }
 
-test("every setting marked as shown changes what the preview draws", async ({ browser }) => {
-  test.slow();
+/** What the preview draws for a config once nothing changes any more, in the terminal or the whole window. */
+async function readPixels(browser: Browser, config: Record<string, unknown>, windowOn?: Platform) {
   // Blinking has its own test below, and is off here so that only the setting changes the pixels.
-  expect([...Object.keys(SAMPLES), "cursor-style-blink"].sort()).toEqual([...PREVIEWED_SETTING_IDS].sort());
+  const preview = await openPreview(browser, { "cursor-style-blink": false, ...config }, windowOn);
+  const read = windowOn ? preview.readWindow : preview.read;
+  // The sample text is written shortly after the terminal opens.
+  let drawn = "";
+  await expect(async () => {
+    const before = drawn;
+    drawn = await read();
+    expect(drawn).toBe(before);
+  }).toPass({ intervals: [400] });
+  await preview.page.context().close();
+  return drawn;
+}
 
-  const pixels = async (config: Record<string, unknown>) => {
-    const { page, read } = await openPreview(browser, { "cursor-style-blink": false, ...config });
-    // The sample text is written shortly after the terminal opens, so wait until nothing changes.
-    let drawn = "";
-    await expect(async () => {
-      const before = drawn;
-      drawn = await read();
-      expect(drawn).toBe(before);
-    }).toPass({ intervals: [400] });
-    await page.context().close();
-    return drawn;
-  };
-  const untouched = await pixels({});
+test("every setting marked as shown has a sample here", () => {
+  expect([...Object.keys(SAMPLES), ...Object.keys(WINDOW_SAMPLES), "cursor-style-blink"].sort()).toEqual(
+    [...PREVIEWED_SETTING_IDS].sort()
+  );
+});
+
+test("every terminal setting marked as shown changes what the preview draws", async ({ browser }) => {
+  test.slow();
+  const untouched = await readPixels(browser, {});
   // The same config draws the same pixels, so a difference below comes from the setting.
-  expect(await pixels({})).toBe(untouched);
+  expect(await readPixels(browser, {})).toBe(untouched);
 
   const samples = Object.entries(SAMPLES);
   for (let start = 0; start < samples.length; start += 4) {
     await Promise.all(
       samples.slice(start, start + 4).map(async ([id, value]) => {
-        const without = id in NEEDS ? await pixels(NEEDS[id]) : untouched;
-        expect(await pixels({ ...NEEDS[id], [id]: value }), `${id} changes the preview`).not.toBe(without);
+        const without = id in NEEDS ? await readPixels(browser, NEEDS[id]) : untouched;
+        expect(await readPixels(browser, { ...NEEDS[id], [id]: value }), `${id} changes the preview`).not.toBe(without);
       })
     );
   }
+});
+
+test("every window setting marked as shown changes the window on its system", async ({ browser }) => {
+  test.slow();
+  const untouched = { macos: await readPixels(browser, {}, "macos"), linux: await readPixels(browser, {}, "linux") };
+  expect(await readPixels(browser, {}, "macos")).toBe(untouched.macos);
+
+  const samples = Object.entries(WINDOW_SAMPLES);
+  for (let start = 0; start < samples.length; start += 4) {
+    await Promise.all(
+      samples.slice(start, start + 4).map(async ([id, [platform, value]]) => {
+        const without = id in NEEDS ? await readPixels(browser, NEEDS[id], platform) : untouched[platform];
+        const changed = await readPixels(browser, { ...NEEDS[id], [id]: value }, platform);
+        expect(changed, `${id} changes the preview`).not.toBe(without);
+      })
+    );
+  }
+});
+
+test("switches the preview between macOS and Linux, and keeps the choice", async ({ browser }) => {
+  // Without a stored choice: the browser says which system this is.
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto("/editor");
+  const grid = page.getByText(/^\d+×\d+$/);
+  await expect(grid).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("radio", { name: "macOS" }).click();
+  await expect(page.locator('[data-preview-title-bar="macos"]')).toBeVisible();
+  const macGrid = await grid.textContent();
+  await page.getByRole("radio", { name: "macOS" }).press("ArrowRight");
+  await expect(page.locator('[data-preview-title-bar="gtk"]')).toBeVisible();
+  // Points are bigger there, so fewer cells fit.
+  await expect(grid).not.toHaveText(macGrid!);
+
+  await page.getByRole("tab", { name: "Config" }).click();
+  await page.getByRole("tab", { name: "Preview" }).click();
+  await expect(page.getByRole("radio", { name: "Linux" })).toBeChecked();
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "Linux" })).toBeChecked();
+  await context.close();
 });
 
 test("draws ligatures unless a font feature turns them off", async ({ browser }) => {
@@ -148,6 +229,7 @@ async function openRecordedPreview(browser: Browser, config: Record<string, unkn
   const page = await browser.newPage();
   await page.addInitScript(({ state, bytes }) => {
     localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
+    localStorage.setItem("spectre-preview-platform", "macos");
     if (bytes.length > 0) {
       const font = new FontFace("Ligature Test", new Uint8Array(bytes));
       document.fonts.add(font);
@@ -259,6 +341,7 @@ test("keeps text drawn in one go on the grid", async ({ browser }) => {
       return fillText.call(this, text, ...args);
     };
     localStorage.setItem("spectre-config", JSON.stringify({ state: { config: { "font-size": 14 }, appliedTheme: null }, version: 0 }));
+    localStorage.setItem("spectre-preview-platform", "macos");
   });
   await page.goto("/editor");
   await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });

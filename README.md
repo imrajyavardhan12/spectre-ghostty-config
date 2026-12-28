@@ -22,7 +22,7 @@
 
 ## Features
 
-- 👻 **Ghostty-Powered Preview** - Live terminal-style preview powered by [ghostty-web](https://github.com/coder/ghostty-web) for fonts, ligatures, spacing, colors, palettes, and cursor settings
+- 👻 **Ghostty-Powered Preview** - Live terminal-style preview powered by [ghostty-web](https://github.com/coder/ghostty-web) for fonts, ligatures, spacing, colors, palettes, cursor, padding, and window settings, as on macOS or Linux
 - 🎨 **Visual Color Editor** - Pick colors with an intuitive color picker and palette editor
 - 🎭 **Hundreds of Themes** - Browse and apply Ghostty's built-in themes, from iTerm2 Color Schemes, with one click
 - 🔤 **Font Configuration** - Configure font families, sizes, styles, and OpenType features
