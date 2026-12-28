@@ -63,6 +63,7 @@ const getTitleBar = () => document.querySelector<HTMLElement>('[data-preview-tit
 function resetMocks() {
   // The tests would start as Linux on CI, where text has another size.
   localStorage.setItem('spectre-preview-platform', 'macos');
+  localStorage.removeItem('spectre-preview-extras');
   mocks.initGhosttyMock.mockReset();
   // Only passed on, so any object will do.
   mocks.initGhosttyMock.mockResolvedValue({});
@@ -366,6 +367,41 @@ describe('GhosttyPreview lifecycle', () => {
     set('window-decoration', 'server');
     const bars = [...document.querySelectorAll<HTMLElement>('[data-preview-title-bar]')];
     expect(bars.map((bar) => bar.dataset.previewTitleBar)).toEqual(['desktop', 'gtk-tabs']);
+  });
+
+  it('adds a split and tabs when asked, and remembers both', async () => {
+    const { unmount } = render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.drawings).toHaveLength(1));
+    const split = screen.getByRole('button', { name: 'Split' });
+    expect(split).toHaveAttribute('aria-pressed', 'false');
+    expect(screen.getAllByRole('img')).toHaveLength(1);
+
+    fireEvent.click(split);
+    expect(split).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('img')).toHaveLength(2);
+    // The one that was there isn't drawn again for it.
+    expect(mocks.drawings).toHaveLength(2);
+    expect(lastDrawing().text).toContain('First config');
+    expect(lastDrawing().options.cursorStyle).toBe('block_hollow');
+    act(() => useConfigStore.getState().setValue('split-divider-color', '#ff0000'));
+    expect(document.querySelector('[data-preview-divider]')).toHaveStyle({ backgroundColor: '#ff0000' });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Tabs' }));
+    const kinds = () =>
+      [...document.querySelectorAll<HTMLElement>('[data-preview-title-bar]')].map((bar) => bar.dataset.previewTitleBar);
+    expect(kinds()).toEqual(['macos', 'macos-tab-bar']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Linux' }));
+    act(() => useConfigStore.getState().setValue('gtk-tabs-location', 'bottom'));
+    expect(kinds()).toEqual(['gtk', 'gtk-tab-bar']);
+    // Below the terminals.
+    const [terminal] = screen.getAllByRole('img');
+    const tabBar = document.querySelector('[data-preview-title-bar="gtk-tab-bar"]')!;
+    expect(terminal.compareDocumentPosition(tabBar) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    unmount();
+    render(<GhosttyPreview />);
+    expect(screen.getByRole('button', { name: 'Tabs' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getAllByRole('img')).toHaveLength(2);
   });
 
   it('fades only the background with background-opacity, not the text', async () => {

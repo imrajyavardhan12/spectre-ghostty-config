@@ -3,7 +3,7 @@ import { checkText, parseGhosttyBoolean } from "@/lib/utils/text-formats";
 import { ghosttyColorToHex, trimGhosttyColorText as trimSpaces } from "@/lib/utils/ghostty-color";
 import { readThemeValue } from "@/lib/utils/theme-value";
 import { parseZigDecimalInteger } from "@/lib/utils/zig-numbers";
-import { getShownBackground, type PreviewColors } from "./preview-colors";
+import { getShownBackground, mixOver, type PreviewColors } from "./preview-colors";
 import { formatCssFontFamily } from "./preview-faces";
 
 /**
@@ -83,8 +83,24 @@ export function fitCells(
   return { cols, rows, padding: { left: side, right: side, top: end - moved, bottom: end + moved } };
 }
 
-/** What is at the top of the window. In the `tabs` styles, that is the tab bar. */
-export type TitleBarKind = "macos" | "macos-tabs" | "gtk" | "gtk-tabs" | "desktop";
+/**
+ * What is at an edge of the window. A `tab-bar` has nothing but tabs. The `tabs` styles have them in the title bar.
+ */
+export type TitleBarKind =
+  | "macos" | "macos-tabs" | "macos-tab-bar"
+  | "gtk" | "gtk-tabs" | "gtk-tab-bar"
+  | "desktop";
+
+export interface TabRow {
+  /** The first tab is the open one. */
+  titles: string[];
+  /** Whether they share all of the room there is. */
+  isWide: boolean;
+  /** Whether the button that closes a tab is at its start. */
+  closesAtStart: boolean;
+  /** What sets the open one apart: a background, or null for nothing. */
+  openColor: string | null;
+}
 
 export interface TitleBar {
   kind: TitleBarKind;
@@ -100,20 +116,29 @@ export interface TitleBar {
   hasButtons: boolean;
   /** The icon of the folder the terminal is in. */
   hasFolderIcon: boolean;
+  /** Null for a bar that has none. */
+  tabs: TabRow | null;
 }
 
 export interface PreviewWindow {
-  /** From the top down. A window can have none. */
+  /** Above the terminal, from the top down. A window can have none. */
   bars: TitleBar[];
+  /** Below the terminal. */
+  bottomBars: TitleBar[];
+  /** The line between two splits. */
+  divider: string;
+  /** What the system draws over the terminal in, such as the label with its size. */
+  panel: { background: string; foreground: string };
   /** How round its corners are, in CSS pixels. */
   radius: number;
 }
 
 export const DEFAULT_TITLE = "Ghostty Preview";
 const SAMPLE_FOLDER = "/home/user";
+const OTHER_TAB_TITLE = "nvim";
 
 /** Whether Ghostty takes a background for a light one (`perceivedLuminance`). */
-function isLight(color: string): boolean {
+export function isLight(color: string): boolean {
   const [red, green, blue] = [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16) / 255);
   return 0.299 * red + 0.587 * green + 0.114 * blue > 0.5;
 }
@@ -140,6 +165,12 @@ function hasLightTheme(config: ConfigValues, platform: PreviewPlatform, backgrou
   }
 }
 
+/** `split-divider-color`, or the color it has when that isn't set. */
+function resolveDivider(config: ConfigValues, getDefault: () => string): string {
+  const set = config["split-divider-color"];
+  return (typeof set === "string" ? ghosttyColorToHex(set) : undefined) ?? getDefault();
+}
+
 function hasDecoration(value: unknown): boolean {
   const text = String(value ?? "");
   return text !== "none" && parseGhosttyBoolean(text) !== false;
@@ -147,8 +178,20 @@ function hasDecoration(value: unknown): boolean {
 
 // AppKit's `labelColor`, and the title bar of a window on macOS 27.
 const MACOS_COLORS = {
-  light: { background: "#ffffff", foreground: "rgb(0 0 0 / 85%)", line: "rgb(0 0 0 / 10%)" },
-  dark: { background: "#282828", foreground: "rgb(255 255 255 / 85%)", line: "rgb(255 255 255 / 12%)" },
+  light: {
+    background: "#ffffff",
+    panel: "#ffffff",
+    foreground: "rgb(0 0 0 / 85%)",
+    line: "rgb(0 0 0 / 10%)",
+    openTab: "rgb(255 255 255 / 90%)",
+  },
+  dark: {
+    background: "#282828",
+    panel: "#1e1e1e",
+    foreground: "rgb(255 255 255 / 85%)",
+    line: "rgb(255 255 255 / 12%)",
+    openTab: "rgb(255 255 255 / 14%)",
+  },
 };
 
 // libadwaita's `headerbar` and `window` colors.
@@ -157,37 +200,60 @@ const GTK_COLORS = {
   dark: { background: "#2e2e32", window: "#222226", foreground: "#ffffff", shade: 0.36, darkShade: 0.9 },
 };
 
-function resolveMacWindow(config: ConfigValues, colors: PreviewColors, title: string, prefersDark: boolean): PreviewWindow {
-  // Without decorations a window has no frame at all. With a hidden title bar it keeps the rest.
-  if (!hasDecoration(config["window-decoration"])) return { bars: [], radius: 0 };
+type WindowResolver = (
+  config: ConfigValues,
+  colors: PreviewColors,
+  titles: string[],
+  prefersDark: boolean
+) => PreviewWindow;
+
+const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) => {
   const style = isOneOf(["native", "tabs", "hidden"], config["macos-titlebar-style"]) ?? "transparent";
-  if (style === "hidden") return { bars: [], radius: 16 };
-
   const isNative = style === "native";
-  // A bar in the color of the terminal goes by that color, whatever `window-theme` says.
-  const light = isNative
-    ? hasLightTheme(config, "macos", colors.background, prefersDark)
-    : isLight(colors.background);
+  const isFramed = hasDecoration(config["window-decoration"]);
+  const hasLightTerminal = isLight(colors.background);
+  // A window with a bar in the color of the terminal goes by that color, whatever `window-theme` says. One without
+  // decorations is a plain window, whatever its style.
+  const light =
+    isNative || style === "hidden" || !isFramed
+      ? hasLightTheme(config, "macos", colors.background, prefersDark)
+      : hasLightTerminal;
   const look = MACOS_COLORS[light ? "light" : "dark"];
-  return {
-    radius: style === "tabs" ? 20 : 16,
-    bars: [{
-      kind: style === "tabs" ? "macos-tabs" : "macos",
-      background: isNative ? look.background : getShownBackground(colors),
-      foreground: look.foreground,
-      shadow: isNative ? `0 1px ${look.line}` : null,
-      title,
-      subtitle: null,
-      font: readTitleFont(config, "macos"),
-      hasButtons: config["macos-window-buttons"] !== "hidden",
-      hasFolderIcon: isNative && config["macos-titlebar-proxy-icon"] !== "hidden",
-    }],
+  const frame = {
+    bottomBars: [],
+    // `darken` in the app: less of every channel.
+    divider: resolveDivider(config, () => mixOver("#000000", colors.background, hasLightTerminal ? 0.08 : 0.4)),
+    panel: { background: look.panel, foreground: look.foreground },
   };
-}
 
-function resolveLinuxWindow(config: ConfigValues, colors: PreviewColors, title: string, prefersDark: boolean): PreviewWindow {
-  const look = GTK_COLORS[hasLightTheme(config, "linux", colors.background, prefersDark) ? "light" : "dark"];
-  const shared = { title, subtitle: null, font: null, hasButtons: true, hasFolderIcon: false };
+  // Without decorations a window has no frame at all. With a hidden title bar it keeps the rest. Neither can have tabs.
+  if (!isFramed) return { ...frame, bars: [], radius: 0 };
+  if (style === "hidden") return { ...frame, bars: [], radius: 16 };
+
+  const shadow = isNative ? `0 1px ${look.line}` : null;
+  const tabs: TabRow | null =
+    titles.length > 1 ? { titles, isWide: true, closesAtStart: true, openColor: look.openTab } : null;
+  const bar: TitleBar = {
+    kind: style === "tabs" ? "macos-tabs" : "macos",
+    background: isNative ? look.background : getShownBackground(colors),
+    foreground: look.foreground,
+    shadow,
+    title: titles[0],
+    subtitle: null,
+    font: readTitleFont(config, "macos"),
+    hasButtons: config["macos-window-buttons"] !== "hidden",
+    hasFolderIcon: isNative && config["macos-titlebar-proxy-icon"] !== "hidden",
+    tabs: null,
+  };
+  if (style === "tabs") return { ...frame, radius: 20, bars: [{ ...bar, tabs }] };
+  // The line under them is only below the last one.
+  const bars: TitleBar[] = tabs ? [{ ...bar, shadow: null }, { ...bar, kind: "macos-tab-bar", tabs }] : [bar];
+  return { ...frame, radius: 16, bars };
+};
+
+const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark) => {
+  const light = hasLightTheme(config, "linux", colors.background, prefersDark);
+  const look = GTK_COLORS[light ? "light" : "dark"];
 
   const readColor = (value: unknown) => (typeof value === "string" ? ghosttyColorToHex(value) : undefined);
   const toolbar = isOneOf(["flat", "raised-border"], config["gtk-toolbar-style"]) ?? "raised";
@@ -197,31 +263,73 @@ function resolveLinuxWindow(config: ConfigValues, colors: PreviewColors, title: 
           background: readColor(config["window-titlebar-background"]) ?? colors.background,
           foreground: readColor(config["window-titlebar-foreground"]) ?? colors.foreground,
         }
-      // A flat bar is as dark as the window behind it.
-      : { background: toolbar === "flat" ? look.window : look.background, foreground: look.foreground };
+      : null;
+  const barColors = own ?? {
+    // A flat bar is as dark as the window behind it.
+    background: toolbar === "flat" ? look.window : look.background,
+    foreground: look.foreground,
+  };
+  const panel = own ?? { background: look.window, foreground: look.foreground };
+  const frame = {
+    divider: resolveDivider(config, () => {
+      // 15% of the text color, which is itself 80% black in a light window.
+      if (own) return mixOver(own.foreground, own.background, 0.15);
+      return light ? mixOver("#000006", look.window, 0.12) : mixOver("#ffffff", look.window, 0.15);
+    }),
+    panel,
+  };
+
   const shade = `rgb(0 0 6 / ${look.shade / 2})`;
-  const shadow = {
-    flat: null,
-    raised: `0 1px ${shade}, 0 2px 4px ${shade}`,
-    "raised-border": `0 1px rgb(0 0 6 / ${look.darkShade})`,
-  }[toolbar];
+  /** Falls on the terminal: down from the bars above it, up from the ones below. */
+  const getShadow = (direction: "" | "-") =>
+    ({
+      flat: null,
+      raised: `0 ${direction}1px ${shade}, 0 ${direction}2px 4px ${shade}`,
+      "raised-border": `0 ${direction}1px rgb(0 0 6 / ${look.darkShade})`,
+    })[toolbar];
 
-  // The tabs stay, whoever draws the frame around them, and they keep the button that closes the window.
-  const isTabs = config["gtk-titlebar-style"] === "tabs";
-  const tabs: TitleBar[] = isTabs ? [{ ...shared, ...own, shadow, kind: "gtk-tabs" }] : [];
+  const [title] = titles;
+  const shared = { title, subtitle: null, font: null, hasButtons: true, hasFolderIcon: false, shadow: null, tabs: null };
+  const isWide = parseGhosttyBoolean(String(config["gtk-wide-tabs"] ?? "true")) !== false;
+  const tabs: TabRow = {
+    titles,
+    isWide,
+    closesAtStart: parseGhosttyBoolean(String(config["gtk-tabs-inverted"] ?? "false")) === true,
+    // One that fills the bar needs nothing to set it apart.
+    openColor: isWide && titles.length === 1 ? null : "color-mix(in srgb, currentColor 10%, transparent)",
+  };
 
-  if (!hasDecoration(config["window-decoration"])) return { bars: tabs, radius: 0 };
-  if (config["window-decoration"] === "server") {
+  const hasTabsInTitleBar = config["gtk-titlebar-style"] === "tabs";
+  const location = config["gtk-tabs-location"];
+  // Ghostty reads `gtk-tabs-location = hidden`, from before 1.2, as `window-show-tab-bar = never`.
+  const showTabBar = location === "hidden" ? "never" : config["window-show-tab-bar"];
+  const hasTabBar = showTabBar !== "never" && (showTabBar === "always" || titles.length > 1);
+  // Tabs in the title bar stay, whoever draws the frame around them, and keep the button that closes the window.
+  const tabBars: TitleBar[] = hasTabsInTitleBar
+    ? [{ ...shared, ...barColors, kind: "gtk-tabs", tabs }]
+    : hasTabBar
+      ? [{ ...shared, ...barColors, kind: "gtk-tab-bar", tabs }]
+      : [];
+
+  const isFramed = hasDecoration(config["window-decoration"]);
+  const isFramedByDesktop = config["window-decoration"] === "server";
+  const hasHeaderBar = isFramed && !isFramedByDesktop && !hasTabsInTitleBar && String(config["gtk-titlebar"]) !== "false";
+  const subtitle = config["window-subtitle"] === "working-directory" ? SAMPLE_FOLDER : null;
+  const headerBars: TitleBar[] = hasHeaderBar
+    ? [{ ...shared, ...barColors, kind: "gtk", subtitle, font: readTitleFont(config, "linux") }]
+    : [];
+
+  const hasTabsBelow = location === "bottom";
+  const top = hasTabsBelow ? headerBars : [...headerBars, ...tabBars];
+  const bars = top.map((bar, index) => (index === top.length - 1 ? { ...bar, shadow: getShadow("") } : bar));
+  const bottomBars = hasTabsBelow ? tabBars.map((bar) => ({ ...bar, shadow: getShadow("-") })) : [];
+  if (isFramed && isFramedByDesktop) {
     // The desktop draws this one, in its own style.
     const { background, foreground } = look;
-    return { bars: [{ ...shared, kind: "desktop", background, foreground, shadow: null }, ...tabs], radius: 0 };
+    return { ...frame, bars: [{ ...shared, kind: "desktop", background, foreground }, ...bars], bottomBars, radius: 0 };
   }
-  const radius = 15;
-  if (isTabs || String(config["gtk-titlebar"]) === "false") return { bars: tabs, radius };
-
-  const subtitle = config["window-subtitle"] === "working-directory" ? SAMPLE_FOLDER : null;
-  return { radius, bars: [{ ...shared, ...own, shadow, kind: "gtk", subtitle, font: readTitleFont(config, "linux") }] };
-}
+  return { ...frame, bars, bottomBars, radius: isFramed ? 15 : 0 };
+};
 
 function readTitleFont(config: ConfigValues, platform: PreviewPlatform): string | null {
   const family = config["window-title-font-family"];
@@ -232,10 +340,13 @@ export function resolvePreviewWindow(
   config: ConfigValues,
   platform: PreviewPlatform,
   colors: PreviewColors,
-  prefersDark: boolean
+  prefersDark: boolean,
+  hasTabs = false
 ): PreviewWindow {
+  // A title that is set goes for every tab.
   const set = config["title"];
-  const title = typeof set === "string" && set !== "" ? set : DEFAULT_TITLE;
+  const title = typeof set === "string" && set !== "" ? set : null;
+  const titles = [title ?? DEFAULT_TITLE, ...(hasTabs ? [title ?? OTHER_TAB_TITLE] : [])];
   const resolve = platform === "linux" ? resolveLinuxWindow : resolveMacWindow;
-  return resolve(config, colors, title, prefersDark);
+  return resolve(config, colors, titles, prefersDark);
 }

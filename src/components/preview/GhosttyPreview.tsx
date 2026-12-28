@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { Ghostty } from "ghostty-web";
 import { Loader2, MonitorX, RefreshCw, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -8,15 +8,17 @@ import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useConfigStore } from "@/lib/store/config-store";
 import { initGhostty } from "@/lib/ghostty/init";
 import { getPreviewSignature, mapConfigToTerminalOptions } from "@/lib/ghostty/config-mapper";
-import { generateDemoContent } from "@/lib/ghostty/demo-content";
-import { getShownBackground, resolvePreviewColors } from "@/lib/ghostty/preview-colors";
+import { generateDemoContent, generateSplitContent } from "@/lib/ghostty/demo-content";
+import { getShownBackground } from "@/lib/ghostty/preview-colors";
 import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
-import { drawPreview } from "@/lib/ghostty/preview-renderer";
+import { resolvePaneOverlays } from "@/lib/ghostty/preview-panes";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
 import { resolvePreviewWindow } from "@/lib/ghostty/preview-window";
 import { DARK_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
+import { PREVIEW_EXTRAS, usePreviewExtras } from "@/lib/hooks/use-preview-extras";
 import { PREVIEW_PLATFORMS, usePreviewPlatform } from "@/lib/hooks/use-preview-platform";
-import { PreviewTitleBar } from "./PreviewTitleBar";
+import { PreviewTerminal, type GridSize } from "./PreviewTerminal";
+import { PreviewTitleBars } from "./PreviewTitleBar";
 import { usePreviewTheme } from "./use-preview-theme";
 import { cn } from "@/lib/utils";
 
@@ -28,20 +30,14 @@ interface GhosttyPreviewProps {
 /** `loading` is what starts the engine: at first, and on Retry. */
 type LoadingState = "loading" | "ready" | "error";
 
-// Ghostty's cursor blink interval.
-const CURSOR_BLINK_MS = 600;
-
 export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const [loadingState, setLoadingState] = useState<LoadingState>("loading");
   const [ghostty, setGhostty] = useState<Ghostty | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [platform, choosePlatform] = usePreviewPlatform();
+  const [extras, toggleExtra] = usePreviewExtras();
   const [fontArrivals, setFontArrivals] = useState(0);
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [gridSize, setGridSize] = useState<GridSize | null>(null);
 
   // Use selectors to properly subscribe to config changes
   const storeConfig = useConfigStore((state) => state.config);
@@ -57,11 +53,18 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const appliedTheme = appliedThemeName ?? previewTheme.themeName;
   const reducedMotion = useMediaQuery(REDUCED_MOTION_QUERY);
   const previewSignature = getPreviewSignature(config, appliedTheme, reducedMotion, platform);
-  // A layout effect, so the drawing effect below always sees the values its signature was made from.
-  const latestRef = useRef({ config, appliedTheme, reducedMotion, platform });
-  useLayoutEffect(() => {
-    latestRef.current = { config, appliedTheme, reducedMotion, platform };
-  }, [config, appliedTheme, reducedMotion, platform]);
+  const options = useMemo(
+    () => mapConfigToTerminalOptions(config, reducedMotion, platform),
+    [config, reducedMotion, platform]
+  );
+  const getSample = useCallback(
+    (cols: number, rows: number, fillsWindow: boolean) =>
+      generateDemoContent(appliedTheme, platform, cols, rows, fillsWindow),
+    [appliedTheme, platform]
+  );
+  const keepGridSize = useCallback((size: GridSize) => {
+    setGridSize((prev) => (prev?.cols === size.cols && prev.rows === size.rows ? prev : size));
+  }, []);
 
   const fail = useCallback((reason: unknown) => {
     console.error("Failed to initialize Ghostty preview:", reason);
@@ -103,52 +106,22 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     };
   }, []);
 
-  // Follow the size of the terminal's box: the window resizing, and the pane opening or changing width.
-  useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-    const observer = new ResizeObserver(() => {
-      const { clientWidth: width, clientHeight: height } = container;
-      setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
-    });
-    observer.observe(container);
-    return () => observer.disconnect();
-  }, []);
-
-  useEffect(() => {
-    const canvas = canvasRef.current;
-    if (loadingState !== "ready" || !ghostty || !canvas) return;
-
-    const latest = latestRef.current;
-    const options = mapConfigToTerminalOptions(latest.config, latest.reducedMotion, latest.platform);
-    let drawing;
-    try {
-      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows, fillsWindow) =>
-        generateDemoContent(latest.appliedTheme, latest.platform, cols, rows, fillsWindow)
-      );
-    } catch (reason) {
-      // Only drawing can tell that it doesn't work.
-      // eslint-disable-next-line react-hooks/set-state-in-effect
-      fail(reason);
-      return;
-    }
-    if (!drawing) return;
-    const { cols, rows, paint } = drawing;
-    setGridSize((prev) => (prev?.cols === cols && prev.rows === rows ? prev : { cols, rows }));
-
-    if (!options.cursorBlink) return;
-    let cursorShown = true;
-    const blink = setInterval(() => {
-      cursorShown = !cursorShown;
-      paint(cursorShown);
-    }, CURSOR_BLINK_MS);
-    return () => clearInterval(blink);
-  }, [loadingState, ghostty, box, previewSignature, fontArrivals, fail]);
-
-  const colors = resolvePreviewColors(config);
+  const { colors } = options;
   const background = getShownBackground(colors);
   const prefersDark = useMediaQuery(DARK_QUERY);
-  const { bars, radius } = resolvePreviewWindow(config, platform, colors, prefersDark);
+  const hasSplit = extras.includes("split");
+  const { bars, bottomBars, radius, divider, panel } = resolvePreviewWindow(
+    config, platform, colors, prefersDark, extras.includes("tabs")
+  );
+  const shared = {
+    ghostty: loadingState === "ready" ? ghostty : null,
+    options,
+    signature: `${previewSignature} ${fontArrivals}`,
+    overlays: resolvePaneOverlays(config, platform, colors, panel),
+    panel,
+    platform,
+    onError: fail,
+  };
 
   return (
     <div className="flex h-full w-full flex-col gap-2.5">
@@ -157,13 +130,11 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
         className="flex min-h-0 flex-1 flex-col overflow-hidden border border-border transition-[background-color,border-radius] duration-300 motion-reduce:transition-none"
         style={{ backgroundColor: background, borderRadius: radius }}
       >
-        {bars.map((bar) => (
-          <PreviewTitleBar key={bar.kind} bar={bar} />
-        ))}
+        <PreviewTitleBars bars={bars} />
 
         {/* Terminal content */}
         <div
-          className="relative min-h-0 flex-1"
+          className="relative flex min-h-0 flex-1 flex-col"
           style={{ backgroundColor: background }}
         >
           {loadingState === "loading" && (
@@ -223,16 +194,31 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
             </div>
           )}
 
-          {/* The canvas is taken out of the flow, so its own size never holds the box open. */}
-          <div ref={containerRef} className="absolute inset-0 overflow-hidden">
-            <canvas
-              ref={canvasRef}
-              role="img"
-              aria-label="Sample terminal text drawn with your settings"
-              className={cn("absolute left-0 top-0", loadingState !== "ready" && "invisible")}
-            />
-          </div>
+          {/* A terminal of the other system is a new one. */}
+          <PreviewTerminal
+            key={platform}
+            {...shared}
+            label="Sample terminal text drawn with your settings"
+            getText={getSample}
+            onGridSize={keepGridSize}
+            className="flex-[2]"
+          />
+          {hasSplit && (
+            <>
+              <div data-preview-divider className="h-px shrink-0" style={{ backgroundColor: divider }} />
+              <PreviewTerminal
+                key={`${platform} split`}
+                {...shared}
+                label="Another terminal in a split that isn't in use"
+                getText={generateSplitContent}
+                isFocused={false}
+                className="flex-1"
+              />
+            </>
+          )}
         </div>
+
+        <PreviewTitleBars bars={bottomBars} />
 
         {loadingState === "ready" && themeNotice && (
           <p
@@ -245,31 +231,54 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
         )}
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-        <span
-          aria-hidden="true"
-          className={cn(
-            "size-1.5 rounded-full",
-            loadingState === "ready" ? "bg-success" : loadingState === "error" ? "bg-destructive" : "bg-warning"
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <div className="flex flex-[1_0_auto] items-center gap-2">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-1.5 rounded-full",
+              loadingState === "ready" ? "bg-success" : loadingState === "error" ? "bg-destructive" : "bg-warning"
+            )}
+          />
+          {loadingState === "ready"
+            ? "Live — updates as you edit"
+            : loadingState === "error"
+              ? "Preview unavailable"
+              : "Loading preview"}
+          <span className="flex-1" />
+          {loadingState === "ready" && gridSize && (
+            <span className="font-mono text-subtle-foreground">
+              {gridSize.cols}×{gridSize.rows}
+            </span>
           )}
-        />
-        {loadingState === "ready"
-          ? "Live — updates as you edit"
-          : loadingState === "error"
-            ? "Preview unavailable"
-            : "Loading preview"}
-        <span className="flex-1" />
-        {loadingState === "ready" && gridSize && (
-          <span className="font-mono text-subtle-foreground">
-            {gridSize.cols}×{gridSize.rows}
-          </span>
-        )}
-        <SegmentedControl
-          aria-label="Show the preview as on"
-          value={platform}
-          onValueChange={choosePlatform}
-          options={PREVIEW_PLATFORMS}
-        />
+        </div>
+        {/* These go to a line of their own together. */}
+        <div className="ml-auto flex gap-2">
+          <div role="group" aria-label="Show in the preview" className="flex gap-0.5 rounded-lg bg-muted p-0.5">
+            {PREVIEW_EXTRAS.map(({ value, label }) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={extras.includes(value)}
+                onClick={() => toggleExtra(value)}
+                className={cn(
+                  "h-7 rounded-md px-1.5 font-mono text-xs transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  extras.includes(value)
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <SegmentedControl
+            aria-label="Show the preview as on"
+            value={platform}
+            onValueChange={choosePlatform}
+            options={PREVIEW_PLATFORMS}
+          />
+        </div>
       </div>
     </div>
   );

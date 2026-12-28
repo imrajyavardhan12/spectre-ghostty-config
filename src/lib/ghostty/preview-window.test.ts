@@ -55,9 +55,14 @@ describe('fitCells', () => {
 
 describe('resolvePreviewWindow', () => {
   const LIGHT = '#fafafa';
-  const resolve = (platform: PreviewPlatform, config: ConfigValues = {}, prefersDark = true) =>
-    resolvePreviewWindow(config, platform, resolvePreviewColors(config), prefersDark);
+  const resolve = (platform: PreviewPlatform, config: ConfigValues = {}, prefersDark = true, hasTabs = false) =>
+    resolvePreviewWindow(config, platform, resolvePreviewColors(config), prefersDark, hasTabs);
   const bar = (...args: Parameters<typeof resolve>) => resolve(...args).bars[0];
+  /** With a second tab: the bars above the terminal and the ones below it. */
+  const tabbed = (platform: PreviewPlatform, config: ConfigValues = {}) => {
+    const { bars, bottomBars } = resolve(platform, config, true, true);
+    return [bars.map(({ kind }) => kind), bottomBars.map(({ kind }) => kind)];
+  };
 
   describe('on macOS', () => {
     const native = { 'macos-titlebar-style': 'native' };
@@ -65,9 +70,13 @@ describe('resolvePreviewWindow', () => {
     it('has a title bar in the color of the terminal, with text that suits it', () => {
       expect(resolve('macos')).toEqual({
         radius: 16,
+        bottomBars: [],
+        // The color of the terminal, 40% darker.
+        divider: '#181a1f',
+        panel: { background: '#1e1e1e', foreground: 'rgb(255 255 255 / 85%)' },
         bars: [{
           kind: 'macos', background: '#282c34', foreground: 'rgb(255 255 255 / 85%)', shadow: null,
-          title: 'Ghostty Preview', subtitle: null, font: null, hasButtons: true, hasFolderIcon: false,
+          title: 'Ghostty Preview', subtitle: null, font: null, hasButtons: true, hasFolderIcon: false, tabs: null,
         }],
       });
       // Whatever `window-theme` says.
@@ -100,9 +109,9 @@ describe('resolvePreviewWindow', () => {
     });
 
     it('keeps round corners without a title bar, and loses them without decorations', () => {
-      expect(resolve('macos', { 'macos-titlebar-style': 'hidden' })).toEqual({ bars: [], radius: 16 });
+      expect(resolve('macos', { 'macos-titlebar-style': 'hidden' })).toMatchObject({ bars: [], radius: 16 });
       for (const value of ['none', 'false', false]) {
-        expect(resolve('macos', { 'window-decoration': value })).toEqual({ bars: [], radius: 0 });
+        expect(resolve('macos', { 'window-decoration': value })).toMatchObject({ bars: [], radius: 0 });
       }
       for (const value of ['auto', 'client', 'server', 'true']) {
         expect(resolve('macos', { 'window-decoration': value })).toEqual(resolve('macos'));
@@ -115,12 +124,49 @@ describe('resolvePreviewWindow', () => {
       expect(bar('macos', { title: ' ' })?.title).toBe(' ');
     });
 
+    it('puts tabs under the title, or in its place in the tabs style', () => {
+      expect(tabbed('macos')).toEqual([['macos', 'macos-tab-bar'], []]);
+      const [title, tabBar] = resolve('macos', native, true, true).bars;
+      expect([title.shadow, title.tabs]).toEqual([null, null]);
+      expect(tabBar).toMatchObject({ shadow: '0 1px rgb(255 255 255 / 12%)', tabs: { titles: ['Ghostty Preview', 'nvim'] } });
+
+      expect(tabbed('macos', { 'macos-titlebar-style': 'tabs' })).toEqual([['macos-tabs'], []]);
+      expect(bar('macos', { 'macos-titlebar-style': 'tabs' }, true, true).tabs?.titles).toHaveLength(2);
+      expect(bar('macos', { 'macos-titlebar-style': 'tabs' }).tabs).toBeNull();
+      // A title that is set goes for every tab.
+      expect(resolve('macos', { title: 'Work' }, true, true).bars[1].tabs?.titles).toEqual(['Work', 'Work']);
+    });
+
+    it('has no tabs without a title bar', () => {
+      expect(tabbed('macos', { 'macos-titlebar-style': 'hidden' })).toEqual([[], []]);
+      expect(tabbed('macos', { 'window-decoration': 'none' })).toEqual([[], []]);
+    });
+
+    it('goes by window-theme over the terminal, where the bar does not have its color', () => {
+      const isLightPanel = (config: ConfigValues) =>
+        resolve('macos', { 'window-theme': 'light', ...config }).panel.background === '#ffffff';
+
+      for (const style of ['native', 'hidden']) expect(isLightPanel({ 'macos-titlebar-style': style }), style).toBe(true);
+      for (const style of ['transparent', 'tabs']) {
+        expect(isLightPanel({ 'macos-titlebar-style': style }), style).toBe(false);
+        expect(isLightPanel({ 'macos-titlebar-style': style, 'window-decoration': 'none' }), style).toBe(true);
+      }
+    });
+
+    it('draws the line between splits darker than the terminal, unless it has a color', () => {
+      expect(resolve('macos', { background: LIGHT }).divider).toBe('#e6e6e6');
+      expect(resolve('macos', { 'split-divider-color': 'red' }).divider).toBe('#ff0000');
+      expect(resolve('macos', { 'split-divider-color': 'nonsense' }).divider).toBe('#181a1f');
+    });
+
     it('leaves the Linux settings alone', () => {
       const linux = {
         'gtk-titlebar': false, 'gtk-titlebar-style': 'tabs', 'gtk-toolbar-style': 'flat', 'window-subtitle': 'working-directory',
-        'window-titlebar-background': '#ff0000', 'window-titlebar-foreground': '#ff0000',
+        'window-titlebar-background': '#ff0000', 'window-titlebar-foreground': '#ff0000', 'window-show-tab-bar': 'never',
+        'gtk-tabs-location': 'bottom', 'gtk-tabs-inverted': true, 'gtk-wide-tabs': false,
       };
       expect(resolve('macos', linux)).toEqual(resolve('macos'));
+      expect(resolve('macos', linux, true, true)).toEqual(resolve('macos', {}, true, true));
     });
   });
 
@@ -161,13 +207,13 @@ describe('resolvePreviewWindow', () => {
     });
 
     it('can go without a header bar, unless the tabs are in it', () => {
-      expect(resolve('linux', { 'gtk-titlebar': false })).toEqual({ bars: [], radius: 15 });
+      expect(resolve('linux', { 'gtk-titlebar': false })).toMatchObject({ bars: [], radius: 15 });
       expect(bar('linux', { 'gtk-titlebar': false, 'gtk-titlebar-style': 'tabs' })?.kind).toBe('gtk-tabs');
     });
 
     it('leaves the frame to the desktop, or goes without', () => {
       expect(resolve('linux', { 'window-decoration': 'server' })).toMatchObject({ radius: 0, bars: [{ kind: 'desktop' }] });
-      expect(resolve('linux', { 'window-decoration': 'none' })).toEqual({ bars: [], radius: 0 });
+      expect(resolve('linux', { 'window-decoration': 'none' })).toMatchObject({ bars: [], radius: 0 });
     });
 
     it('keeps the tabs whoever draws the frame', () => {
@@ -176,6 +222,60 @@ describe('resolvePreviewWindow', () => {
 
       expect(kinds('none')).toEqual(['gtk-tabs']);
       expect(kinds('server')).toEqual(['desktop', 'gtk-tabs']);
+    });
+
+    it('shows the tab bar by window-show-tab-bar, unless the tabs are in the title bar', () => {
+      const kinds = (showTabBar: unknown, hasTabs: boolean, more: ConfigValues = {}) =>
+        resolve('linux', { ...more, 'window-show-tab-bar': showTabBar }, true, hasTabs).bars.map(({ kind }) => kind);
+
+      for (const value of [undefined, 'auto']) {
+        expect(kinds(value, false)).toEqual(['gtk']);
+        expect(kinds(value, true)).toEqual(['gtk', 'gtk-tab-bar']);
+      }
+      expect(kinds('always', false)).toEqual(['gtk', 'gtk-tab-bar']);
+      expect(kinds('never', true)).toEqual(['gtk']);
+      expect(kinds('never', true, { 'gtk-titlebar-style': 'tabs' })).toEqual(['gtk-tabs']);
+      // What Ghostty makes of this old value.
+      expect(kinds('always', true, { 'gtk-tabs-location': 'hidden' })).toEqual(['gtk']);
+      // They stay without the header bar, and without a frame.
+      expect(kinds('auto', true, { 'gtk-titlebar': false })).toEqual(['gtk-tab-bar']);
+      expect(kinds('auto', true, { 'window-decoration': 'none' })).toEqual(['gtk-tab-bar']);
+      expect(kinds('auto', true, { 'window-decoration': 'server' })).toEqual(['desktop', 'gtk-tab-bar']);
+    });
+
+    it('puts the tabs at the bottom, with the shadow falling up', () => {
+      const bottom = { 'gtk-tabs-location': 'bottom' };
+
+      expect(tabbed('linux', bottom)).toEqual([['gtk'], ['gtk-tab-bar']]);
+      expect(tabbed('linux', { ...bottom, 'gtk-titlebar-style': 'tabs' })).toEqual([[], ['gtk-tabs']]);
+      const { bars, bottomBars } = resolve('linux', { ...bottom, 'gtk-toolbar-style': 'raised-border' }, true, true);
+      expect(bars[0].shadow).toBe('0 1px rgb(0 0 6 / 0.9)');
+      expect(bottomBars[0].shadow).toBe('0 -1px rgb(0 0 6 / 0.9)');
+    });
+
+    it('only has a shadow under the last bar', () => {
+      const [header, tabBar] = resolve('linux', {}, true, true).bars;
+      expect(header.shadow).toBeNull();
+      expect(tabBar.shadow).toBe('0 1px rgb(0 0 6 / 0.18), 0 2px 4px rgb(0 0 6 / 0.18)');
+    });
+
+    it('sizes tabs and places their button by the settings, and leaves a lone wide one plain', () => {
+      const tabs = (config: ConfigValues, hasTabs = true) =>
+        resolve('linux', { 'gtk-titlebar-style': 'tabs', ...config }, true, hasTabs).bars[0].tabs;
+
+      expect(tabs({})).toMatchObject({ titles: ['Ghostty Preview', 'nvim'], isWide: true, closesAtStart: false });
+      expect(tabs({ 'gtk-wide-tabs': false, 'gtk-tabs-inverted': true })).toMatchObject({ isWide: false, closesAtStart: true });
+      expect(tabs({})?.openColor).not.toBeNull();
+      expect(tabs({}, false)?.openColor).toBeNull();
+      expect(tabs({ 'gtk-wide-tabs': false }, false)?.openColor).not.toBeNull();
+    });
+
+    it("draws the line between splits in the window's colors, unless it has one", () => {
+      expect(resolve('linux')).toMatchObject({ divider: '#434347', panel: { background: '#222226', foreground: '#ffffff' } });
+      expect(resolve('linux', { background: LIGHT }, false).divider).toBe('#dcdcde');
+      expect(resolve('linux', { 'split-divider-color': '#123456' }).divider).toBe('#123456');
+      const own = { 'window-theme': 'ghostty', background: '#000000', foreground: '#ffffff' };
+      expect(resolve('linux', own)).toMatchObject({ divider: '#262626', panel: { background: '#000000', foreground: '#ffffff' } });
     });
 
     it('leaves the macOS settings alone', () => {

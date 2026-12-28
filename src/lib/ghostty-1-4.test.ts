@@ -41,6 +41,11 @@ describe("Ghostty 1.4.0 options", () => {
       expect(values, id).toEqual(expect.arrayContaining(["true", "false"]));
     }
   });
+
+  it("has the scrollbar setting on both systems", () => {
+    // `closureScrollbarPolicy` in Ghostty's GTK app reads it too.
+    expect(byId("scrollbar")?.platform).toBeUndefined();
+  });
 });
 
 describe("importing configs written for an older Ghostty", () => {

@@ -58,8 +58,18 @@ const SAMPLES: Record<string, unknown> = {
 
 type Platform = "macos" | "linux";
 
+/** What has to be going on in the preview for a setting to show. */
+interface Scene {
+  /** Tabs, a split, or both. */
+  extras?: string;
+  /** Points at the terminal. */
+  isPointedAt?: boolean;
+  /** Changes the size of the window, and waits for longer than its label shows by default. */
+  isResized?: boolean;
+}
+
 // The same for the window around the terminal, on the system where it does something.
-const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown]> = {
+const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown, scene?: Scene]> = {
   title: ["macos", "Work"],
   "window-theme": ["linux", "light"],
   "window-decoration": ["macos", "none"],
@@ -73,6 +83,18 @@ const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown]> = {
   "gtk-titlebar": ["linux", false],
   "gtk-titlebar-style": ["linux", "tabs"],
   "gtk-toolbar-style": ["linux", "flat"],
+  "window-show-tab-bar": ["linux", "always"],
+  "gtk-tabs-location": ["linux", "bottom", { extras: "tabs" }],
+  "gtk-tabs-inverted": ["linux", true, { extras: "tabs" }],
+  "gtk-wide-tabs": ["linux", false, { extras: "tabs" }],
+  "unfocused-split-opacity": ["macos", 0.2, { extras: "split" }],
+  "unfocused-split-fill": ["linux", "#ff0000", { extras: "split" }],
+  "split-divider-color": ["linux", "#ff0000", { extras: "split" }],
+  "drag-handle": ["macos", "always"],
+  scrollbar: ["macos", "never", { isPointedAt: true }],
+  "resize-overlay": ["macos", "never", { isResized: true }],
+  "resize-overlay-position": ["linux", "top-left", { isResized: true }],
+  "resize-overlay-duration": ["macos", "1h", { isResized: true }],
 };
 
 // What else has to be set for some of them to do anything, in Ghostty too.
@@ -80,6 +102,9 @@ const NEEDS: Record<string, Record<string, unknown>> = {
   "window-titlebar-background": { "window-theme": "ghostty" },
   "window-titlebar-foreground": { "window-theme": "ghostty" },
   "macos-titlebar-proxy-icon": { "macos-titlebar-style": "native" },
+  // Long enough to still be there for the picture.
+  "resize-overlay": { "resize-overlay-duration": "1h" },
+  "resize-overlay-position": { "resize-overlay-duration": "1h" },
   "adjust-cursor-thickness": { "cursor-style": "bar" },
   // The page's own copy of Inter, on every system. It has no italics.
   "font-synthetic-style": { "font-family": ["Inter"] },
@@ -100,13 +125,19 @@ interface Preview {
  * Opens the editor with this config. Each page has a context of its own: pages that share one share the saved
  * config too.
  */
-async function openPreview(browser: Browser, config: Record<string, unknown>, platform: Platform = "macos"): Promise<Preview> {
+async function openPreview(
+  browser: Browser,
+  config: Record<string, unknown>,
+  platform: Platform = "macos",
+  extras = ""
+): Promise<Preview> {
   const context = await browser.newContext();
   const page = await context.newPage();
-  await page.addInitScript(({ state, system }) => {
+  await page.addInitScript(({ state, system, extras }) => {
     localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
     localStorage.setItem("spectre-preview-platform", system);
-  }, { state: { config, appliedTheme: null }, system: platform });
+    localStorage.setItem("spectre-preview-extras", extras);
+  }, { state: { config, appliedTheme: null }, system: platform, extras });
   await page.goto("/editor");
   await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });
   const canvas = page.locator("canvas").first();
@@ -118,9 +149,17 @@ async function openPreview(browser: Browser, config: Record<string, unknown>, pl
 }
 
 /** What the preview draws for a config once nothing changes any more, in the terminal or the whole window. */
-async function readPixels(browser: Browser, config: Record<string, unknown>, windowOn?: Platform) {
+async function readPixels(browser: Browser, config: Record<string, unknown>, windowOn?: Platform, scene: Scene = {}) {
   // Blinking has its own test below, and is off here so that only the setting changes the pixels.
-  const preview = await openPreview(browser, { "cursor-style-blink": false, ...config }, windowOn);
+  const preview = await openPreview(browser, { "cursor-style-blink": false, ...config }, windowOn, scene.extras);
+  if (scene.isPointedAt) await preview.page.locator("[data-preview-window] canvas").first().hover();
+  if (scene.isResized) {
+    // A new terminal's size settles without a label.
+    await preview.page.waitForTimeout(700);
+    const { width, height } = preview.page.viewportSize()!;
+    await preview.page.setViewportSize({ width, height: height - 60 });
+    await preview.page.waitForTimeout(1200);
+  }
   const read = windowOn ? preview.readWindow : preview.read;
   // The sample text is written shortly after the terminal opens.
   let drawn = "";
@@ -131,6 +170,32 @@ async function readPixels(browser: Browser, config: Record<string, unknown>, win
   }).toPass({ intervals: [400] });
   await preview.page.context().close();
   return drawn;
+}
+
+/**
+ * How many pixels differ between two pictures of the window. The browser doesn't smooth its round corners the same
+ * each time, by up to 4 of 255 where that was seen, so a difference that small doesn't count.
+ */
+function countChangedPixels(page: Page, before: string, after: string): Promise<number> {
+  return page.evaluate(async (pictures) => {
+    const [a, b] = await Promise.all(
+      pictures.map(async (picture) => {
+        const image = new Image();
+        image.src = `data:image/png;base64,${picture}`;
+        await image.decode();
+        const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
+        const context = canvas.getContext("2d")!;
+        context.drawImage(image, 0, 0);
+        return context.getImageData(0, 0, image.width, image.height);
+      })
+    );
+    if (a.width !== b.width || a.height !== b.height) return Infinity;
+    const changed = new Set<number>();
+    a.data.forEach((value, index) => {
+      if (Math.abs(value - b.data[index]) > 8) changed.add(index >> 2);
+    });
+    return changed.size;
+  }, [before, after]);
 }
 
 test("every setting marked as shown has a sample here", () => {
@@ -160,22 +225,37 @@ for (let part = 0; part < TERMINAL_PARTS; part++) {
   });
 }
 
-test("every window setting marked as shown changes the window on its system", async ({ browser }) => {
-  test.slow();
-  const untouched = { macos: await readPixels(browser, {}, "macos"), linux: await readPixels(browser, {}, "linux") };
-  expect(await readPixels(browser, {}, "macos")).toBe(untouched.macos);
+const WINDOW_PARTS = 3;
+for (let part = 0; part < WINDOW_PARTS; part++) {
+  test(`every window setting marked as shown changes the window on its system, part ${part + 1}`, async ({ browser }) => {
+    test.slow();
+    // A blank page to compare on.
+    const page = await browser.newPage();
+    // Pictures of what several samples are compared with, taken once.
+    const pictures = new Map<string, Promise<string>>();
+    const readWithout = (id: string, platform: Platform, scene?: Scene) => {
+      const key = JSON.stringify([NEEDS[id], platform, scene]);
+      if (!pictures.has(key)) pictures.set(key, readPixels(browser, NEEDS[id] ?? {}, platform, scene));
+      return pictures.get(key)!;
+    };
+    const samples = Object.entries(WINDOW_SAMPLES).filter((_, index) => index % WINDOW_PARTS === part);
+    const [[firstId, [firstPlatform, , firstScene]]] = samples;
+    // As above, so that a difference comes from the setting.
+    const again = await readPixels(browser, NEEDS[firstId] ?? {}, firstPlatform, firstScene);
+    expect(await countChangedPixels(page, await readWithout(firstId, firstPlatform, firstScene), again)).toBe(0);
 
-  const samples = Object.entries(WINDOW_SAMPLES);
-  for (let start = 0; start < samples.length; start += 4) {
-    await Promise.all(
-      samples.slice(start, start + 4).map(async ([id, [platform, value]]) => {
-        const without = id in NEEDS ? await readPixels(browser, NEEDS[id], platform) : untouched[platform];
-        const changed = await readPixels(browser, { ...NEEDS[id], [id]: value }, platform);
-        expect(changed, `${id} changes the preview`).not.toBe(without);
-      })
-    );
-  }
-});
+    for (let start = 0; start < samples.length; start += 4) {
+      await Promise.all(
+        samples.slice(start, start + 4).map(async ([id, [platform, value, scene]]) => {
+          const without = await readWithout(id, platform, scene);
+          const changed = await readPixels(browser, { ...NEEDS[id], [id]: value }, platform, scene);
+          expect(await countChangedPixels(page, without, changed), `${id} changes the preview`).toBeGreaterThan(0);
+        })
+      );
+    }
+    await page.close();
+  });
+}
 
 test("switches the preview between macOS and Linux, and keeps the choice", async ({ browser }) => {
   // Without a stored choice: the browser says which system this is.
@@ -199,6 +279,39 @@ test("switches the preview between macOS and Linux, and keeps the choice", async
   await page.reload();
   await expect(page.getByRole("radio", { name: "Linux" })).toBeChecked();
   await context.close();
+});
+
+test("adds tabs and a split to the preview, keeps both, and labels the new size for a moment", async ({ browser }) => {
+  const { page } = await openPreview(browser, { "resize-overlay-duration": "2s" });
+  const terminals = page.locator("[data-preview-window] canvas");
+  const label = page.locator('[data-part="resize-label"]');
+  const grid = page.getByText(/^\d+×\d+$/);
+  await page.waitForTimeout(700);
+  await expect(label).toHaveCount(0);
+  const before = (await terminals.first().boundingBox())!.height;
+
+  await page.getByRole("button", { name: "Split" }).click();
+  await expect(terminals).toHaveCount(2);
+  // Only the one that got smaller. The other is new.
+  await expect(label).toHaveCount(1);
+  await expect(label).toHaveText((await grid.textContent())!.replace("×", " ⨯ "));
+  expect((await terminals.first().boundingBox())!.height).toBeLessThan(before * 0.7);
+  await expect(label).toHaveCount(0, { timeout: 4000 });
+
+  await page.getByRole("button", { name: "Tabs" }).click();
+  await expect(page.locator('[data-preview-title-bar="macos-tab-bar"]')).toBeVisible();
+  // The init script writes the storage of the first visit again, so read what was stored.
+  expect(await page.evaluate(() => localStorage.getItem("spectre-preview-extras"))).toBe("split,tabs");
+
+  // On a phone, the switches under the preview stay on screen.
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.getByRole("button", { name: "Preview", exact: true }).click();
+  for (const control of [page.getByRole("button", { name: "Tabs" }), page.getByRole("radio", { name: "Linux" })]) {
+    const place = (await control.boundingBox())!;
+    expect(place.x).toBeGreaterThanOrEqual(0);
+    expect(place.x + place.width).toBeLessThanOrEqual(320);
+  }
+  await page.context().close();
 });
 
 test("draws ligatures unless a font feature turns them off", async ({ browser }) => {
