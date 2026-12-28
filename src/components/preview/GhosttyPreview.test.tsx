@@ -70,6 +70,12 @@ function resetMocks() {
   });
 }
 
+/** Waits until the preview is live and has drawn. React shows the label first and runs the effect that draws after it. */
+async function findLivePreview() {
+  expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+  await waitFor(() => expect(mocks.drawings.length).toBeGreaterThan(0));
+}
+
 describe('GhosttyPreview lifecycle', () => {
   beforeEach(resetMocks);
 
@@ -173,8 +179,7 @@ describe('GhosttyPreview lifecycle', () => {
       </StrictMode>
     );
 
-    expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
-    expect(mocks.drawings.length).toBeGreaterThan(0);
+    await findLivePreview();
   });
 
   // Fast Refresh and <Activity> run every effect's cleanup and then the effects again, but keep state and refs.
@@ -187,7 +192,7 @@ describe('GhosttyPreview lifecycle', () => {
 
     it('draws again after a live preview was hidden, and stops blinking while it is', async () => {
       const { rerender } = render(preview('visible'));
-      await screen.findByText('Live — updates as you edit');
+      await findLivePreview();
 
       vi.useFakeTimers();
       try {
@@ -350,7 +355,7 @@ describe('GhosttyPreview lifecycle', () => {
     expect(errorSpy).toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
-    expect(await screen.findByText('Live — updates as you edit')).toBeInTheDocument();
+    await findLivePreview();
     expect(mocks.drawings).toHaveLength(1);
   });
 });
