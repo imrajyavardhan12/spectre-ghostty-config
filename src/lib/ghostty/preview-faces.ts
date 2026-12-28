@@ -166,8 +166,8 @@ export function resolvePreviewFonts(config: ConfigValues): PreviewFonts {
 export interface FontProbe {
   /** Whether the font is there and has this character. */
   hasCharacter: (family: string, character: string) => boolean;
-  /** Whether the font comes in this style, without the browser making it up. */
-  hasStyle: (family: string, style: FaceStyle) => boolean;
+  /** Whether the font comes in this style, without the browser making it up. Null when the browser hides that. */
+  hasStyle: (family: string, style: FaceStyle) => boolean | null;
   measure: (family: string, style: FaceStyle) => FontProportions;
 }
 
@@ -203,9 +203,12 @@ export interface FaceFinder {
 export function createFaceFinder({ kinds, mappings }: PreviewFonts, probe: FontProbe): FaceFinder {
   // Ghostty doesn't take a font at all when it lacks the style.
   const findOwn = (kind: Kind): PreviewFace[] =>
-    kinds[kind].families
-      .filter((family) => probe.hasCharacter(family, "M") && probe.hasStyle(family, KIND_STYLES[kind]))
-      .map((family) => ({ family, style: KIND_STYLES[kind], canSynthesize: false, scale: 1 }));
+    kinds[kind].families.flatMap((family) => {
+      if (!probe.hasCharacter(family, "M")) return [];
+      const style = KIND_STYLES[kind];
+      const hasStyle = probe.hasStyle(family, style);
+      return hasStyle === false ? [] : [{ family, style, canSynthesize: hasStyle === null, scale: 1 }];
+    });
   const own = { regular: findOwn("regular"), bold: findOwn("bold"), italic: findOwn("italic"), "bold-italic": findOwn("bold-italic") };
 
   // `Collection.completeStyles`: a kind without a font gets a made-up style of the regular one, if there is any.

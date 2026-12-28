@@ -140,8 +140,8 @@ test("draws ligatures unless a font feature turns them off", async ({ browser })
   expect(await joins({ "cursor-style-blink": false, "font-feature": ["-calt"] })).toBe(false);
 });
 
-/** What the preview draws, as [text, left, top, letter spacing]. */
-type DrawnText = [text: string, x: number, y: number, spacing: string];
+/** What the preview draws, as [text, left, top, letter spacing, font, font synthesis]. */
+type DrawnText = [text: string, x: number, y: number, spacing: string, font: string, synthesis: string];
 
 /** Records what the preview draws from the start, optionally with a font for tests on the page. */
 async function openRecordedPreview(browser: Browser, config: Record<string, unknown>, fontBytes: number[] = []) {
@@ -157,7 +157,7 @@ async function openRecordedPreview(browser: Browser, config: Record<string, unkn
     Object.assign(window, { drawn });
     const fillText = CanvasRenderingContext2D.prototype.fillText;
     CanvasRenderingContext2D.prototype.fillText = function (text, x, y) {
-      if (this.canvas.role === "img") drawn.push([text, x, y, this.letterSpacing]);
+      if (this.canvas.role === "img") drawn.push([text, x, y, this.letterSpacing, this.font, this.canvas.style.fontSynthesis]);
       return fillText.call(this, text, x, y);
     };
   }, { state: { config, appliedTheme: null }, bytes: fontBytes });
@@ -181,6 +181,32 @@ test("draws a ligature that letter spacing would break, and keeps the text aroun
   expect(unequal[1] - ligature[1]).toBeCloseTo(3 * 13);
   await page.close();
 });
+
+for (const pixels of ["random", "empty"] as const) {
+  test(`stays on the grid in a browser that hands out ${pixels} canvas pixels`, async ({ browser }) => {
+    // Inter comes with the page and has no italics.
+    const { page, read } = await openRecordedPreview(browser, { "font-family-italic": ["Inter"] });
+    await page.addInitScript((kind) => {
+      const getImageData = CanvasRenderingContext2D.prototype.getImageData;
+      CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof getImageData>) {
+        const image = getImageData.apply(this, args);
+        image.data.forEach((_, index) => (image.data[index] = kind === "random" ? Math.random() * 256 : 255));
+        return image;
+      };
+    }, pixels);
+    await page.goto("/editor");
+    await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });
+    await expect.poll(async () => (await read()).length).toBeGreaterThan(100);
+
+    const drawn = await read();
+    expect(drawn.filter(([text]) => text.length > 1)).toEqual([]);
+    // The browser has to make these up.
+    const italics = drawn.filter(([, , , , font]) => /^italic \d+px Inter/.test(font));
+    expect(italics.length).toBeGreaterThan(0);
+    expect(italics.filter(([, , , , , synthesis]) => synthesis === "none")).toEqual([]);
+    await page.close();
+  });
+}
 
 test("looks for ligatures again in a font that arrives late", async ({ browser }) => {
   const { page, read } = await openRecordedPreview(browser, { "font-shaping-break": "no-cursor" });

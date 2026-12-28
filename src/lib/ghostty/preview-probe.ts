@@ -102,6 +102,11 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
     const drawText = (font: string, text: string) =>
       draw(font, text.length, () => context.fillText(text, DRAWN_SIZE, 1.5 * DRAWN_SIZE));
 
+    // Some browsers hand out random or empty pixels, so that a page can't recognize someone by them.
+    const canReadPixels =
+      isSameImage(drawText(`${DRAWN_SIZE}px serif`, "M"), drawText(`${DRAWN_SIZE}px serif`, "M")) &&
+      !isSameImage(drawText(`${DRAWN_SIZE}px serif`, "M"), drawText(`${DRAWN_SIZE}px serif`, " "));
+
     /** Draws each part of a text at the cell where it starts. */
     const drawParts = (font: string, parts: string[], spacing = 0) => {
       const length = parts.join("").length;
@@ -135,6 +140,7 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
 
     // Every ideograph is as wide as the next, and all backups lead to the same one, so its shape has to tell.
     const hasIdeograph = (family: string) => {
+      if (!canReadPixels) return false;
       const [own, ...backups] = [`${family}, serif`, "serif", "monospace"].map((stack) =>
         drawText(`${DRAWN_SIZE}px ${stack}`, IDEOGRAPH)
       );
@@ -174,13 +180,14 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
       hasStyle: (family, style) => {
         const parts = Object.keys(style) as (keyof FaceStyle)[];
         if (parts.length === 0) return true;
+        if (!canReadPixels) return null;
         const drawn = drawStyle(family, style);
         return parts.every((part) => !isSameImage(drawn, drawStyle(family, { ...style, [part]: undefined })));
       },
       measure,
       getWidth: ({ family, style }, size, text) => measureText(getCssFont(style, size, family), text).width,
       canSpace: ({ family, style }, characters) =>
-        remember(["space", features, family, style, characters], () => {
+        canReadPixels && remember(["space", features, family, style, characters], () => {
           const font = getComparedFont({ family, style });
           const text = characters.join("");
           const width = measureText(font, text).width;
@@ -191,8 +198,10 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
           if (Math.abs(added - characters.length * COMPARED_ADVANCE) > 1) return false;
           return isSameImage(drawParts(font, [text]), drawParts(font, [text], 0.0001));
         }),
-      splitLigatures: ({ family, style }, characters) =>
-        remember(["split", features, family, style, characters], () => {
+      splitLigatures: ({ family, style }, characters) => {
+        // Without ligatures, but with every character in its cell.
+        if (!canReadPixels) return characters.map((character) => [character]);
+        return remember(["split", features, family, style, characters], () => {
           const font = getComparedFont({ family, style });
           const joined = drawParts(font, [characters.join("")]);
           const groups: string[][] = [[]];
@@ -202,7 +211,8 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
             groups[groups.length - 1].push(character);
           });
           return groups;
-        }),
+        });
+      },
       findLigatureGlyph: ({ family, style }, characters) =>
         remember(["glyph", features, family, style, characters], () => {
           const font = getComparedFont({ family, style });

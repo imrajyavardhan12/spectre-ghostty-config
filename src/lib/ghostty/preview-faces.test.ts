@@ -79,6 +79,16 @@ describe('createFaceFinder', () => {
     expect(scale({ 'font-codepoint-map': ['U+0041=Han'] }, 'A')).toBe(1);
   });
 
+  it('keeps a font whose styles the browser hides, and lets the browser make up what it lacks', () => {
+    const hiding: FontProbe = { ...probe, hasStyle: (_, style) => css(style) === '' || null };
+    const fonts = resolvePreviewFonts({ 'font-family': ['Monaco'], 'font-family-bold': ['PT Mono'] });
+    const bold = createFaceFinder(fonts, hiding).find({ text: 'A', bold: true, italic: false });
+    const italic = createFaceFinder(fonts, hiding).find({ text: 'A', bold: false, italic: true });
+
+    expect(bold).toMatchObject({ family: '"PT Mono"', style: { weight: 'bold' }, canSynthesize: true });
+    expect(italic).toMatchObject({ family: '"Monaco"', style: { slant: 'italic' }, canSynthesize: true });
+  });
+
   it('gives the same object for the same font', () => {
     const { find: findFace } = createFaceFinder(resolvePreviewFonts({ 'font-family': ['Menlo'] }), probe);
     const regular = { bold: false, italic: false };
