@@ -206,10 +206,18 @@ for (const pixels of ["random", "empty"] as const) {
     const italics = drawn.filter(([, , , , font]) => /^italic \d+px Inter/.test(font));
     expect(italics.length).toBeGreaterThan(0);
     expect(italics.filter(([, , , , , synthesis]) => synthesis === "none")).toEqual([]);
-    // As big as makes its "x" as high as the main font's: 13 × 0.55 / 0.656.
+    // As big as makes its "x" as high as the main font's. How high that is differs a little between systems.
+    const [main, backup] = await page.evaluate(() => {
+      const context = document.createElement("canvas").getContext("2d")!;
+      return ["JetBrains Mono", "Ligature Test"].map((family) => {
+        context.font = `1000px "${family}"`;
+        return context.measureText("x").actualBoundingBoxAscent;
+      });
+    });
+    expect(main / backup).toBeLessThan(0.9);
     const mapped = drawn.filter(([, , , , font]) => font.includes("Ligature Test"));
     expect(mapped.length).toBeGreaterThan(0);
-    for (const [, , , , font] of mapped) expect(parseFloat(font)).toBeCloseTo(10.9, 1);
+    for (const [, , , , font] of mapped) expect(parseFloat(font)).toBeCloseTo((13 * main) / backup, 1);
     await page.close();
   });
 }
