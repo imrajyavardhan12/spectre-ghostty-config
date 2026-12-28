@@ -139,22 +139,26 @@ test("every setting marked as shown has a sample here", () => {
   );
 });
 
-test("every terminal setting marked as shown changes what the preview draws", async ({ browser }) => {
-  test.slow();
-  const untouched = await readPixels(browser, {});
-  // The same config draws the same pixels, so a difference below comes from the setting.
-  expect(await readPixels(browser, {})).toBe(untouched);
+// In parts, so that none runs out of time on a slow machine.
+const TERMINAL_PARTS = 3;
+for (let part = 0; part < TERMINAL_PARTS; part++) {
+  test(`every terminal setting marked as shown changes what the preview draws, part ${part + 1}`, async ({ browser }) => {
+    test.slow();
+    const untouched = await readPixels(browser, {});
+    // The same config draws the same pixels, so a difference below comes from the setting.
+    expect(await readPixels(browser, {})).toBe(untouched);
 
-  const samples = Object.entries(SAMPLES);
-  for (let start = 0; start < samples.length; start += 4) {
-    await Promise.all(
-      samples.slice(start, start + 4).map(async ([id, value]) => {
-        const without = id in NEEDS ? await readPixels(browser, NEEDS[id]) : untouched;
-        expect(await readPixels(browser, { ...NEEDS[id], [id]: value }), `${id} changes the preview`).not.toBe(without);
-      })
-    );
-  }
-});
+    const samples = Object.entries(SAMPLES).filter((_, index) => index % TERMINAL_PARTS === part);
+    for (let start = 0; start < samples.length; start += 4) {
+      await Promise.all(
+        samples.slice(start, start + 4).map(async ([id, value]) => {
+          const without = id in NEEDS ? await readPixels(browser, NEEDS[id]) : untouched;
+          expect(await readPixels(browser, { ...NEEDS[id], [id]: value }), `${id} changes the preview`).not.toBe(without);
+        })
+      );
+    }
+  });
+}
 
 test("every window setting marked as shown changes the window on its system", async ({ browser }) => {
   test.slow();
