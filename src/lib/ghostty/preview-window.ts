@@ -279,8 +279,6 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const flatBackground = isSeeThrough && toolbar === "flat" ? { background: "transparent" } : {};
   const frame = {
     divider: resolveDivider(config, () => {
-      // Nothing is behind it but the desktop.
-      if (isSeeThrough) return `color-mix(in srgb, ${panel.foreground} 15%, transparent)`;
       // 15% of the text color, which is itself 80% black in a light window.
       if (own) return mixOver(own.foreground, own.background, 0.15);
       return light ? mixOver("#000006", look.window, 0.12) : mixOver("#ffffff", look.window, 0.15);
@@ -368,7 +366,10 @@ export function resolvePreviewWindow(
       colors.backgroundOpacity < 1
         ? {
             filter: resolveBackdropFilter(config, platform),
-            tint: hasGlass(config, platform) ? getSeeThroughBackground(colors) : null,
+            // Ghostty takes the opacity off twice here: from the color it hands over, and from the glass.
+            tint: hasGlass(config, platform)
+              ? getSeeThroughBackground({ ...colors, backgroundOpacity: colors.backgroundOpacity ** 2 })
+              : null,
           }
         : null,
   };

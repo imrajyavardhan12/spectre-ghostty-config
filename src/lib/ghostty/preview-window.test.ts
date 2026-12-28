@@ -173,7 +173,7 @@ describe('resolvePreviewWindow', () => {
     it('has the color of the window in its glass, behind the title bar too', () => {
       const glass = { 'background-opacity': 0.5, 'background-blur': 'macos-glass-regular' };
       expect(resolve('macos', glass)).toMatchObject({
-        backdrop: { tint: 'rgb(40 44 52 / 0.5)' }, bars: [{ background: 'transparent' }],
+        backdrop: { tint: 'rgb(40 44 52 / 0.25)' }, bars: [{ background: 'transparent' }],
       });
       expect(bar('macos', { ...native, ...glass }).background).toBe('#282828');
       expect(resolve('linux', glass).backdrop).toEqual({ filter: 'blur(20px)', tint: null });
@@ -298,7 +298,7 @@ describe('resolvePreviewWindow', () => {
       expect(resolve('linux', own)).toMatchObject({ divider: '#262626', panel: { background: '#000000', foreground: '#ffffff' } });
     });
 
-    it('has nothing behind flat bars and dividers when the window is see-through', () => {
+    it('has nothing behind flat bars when the window is see-through, only behind the line between splits', () => {
       const seeThrough = { 'background-opacity': 0.9, 'gtk-toolbar-style': 'flat' };
       const backgrounds = (config: ConfigValues) =>
         resolve('linux', config, true, true).bars.map(({ background }) => background);
@@ -308,7 +308,7 @@ describe('resolvePreviewWindow', () => {
       expect(backgrounds(seeThrough)).toEqual(['transparent', 'transparent']);
       // This theme gives the title bar a color of its own.
       expect(backgrounds({ ...seeThrough, 'window-theme': 'ghostty' })).toEqual(['#282c34', 'transparent']);
-      expect(resolve('linux', seeThrough).divider).toBe('color-mix(in srgb, #ffffff 15%, transparent)');
+      expect(resolve('linux', seeThrough).divider).toBe('#434347');
     });
 
     it('leaves the macOS settings alone', () => {
