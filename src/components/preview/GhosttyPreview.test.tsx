@@ -61,7 +61,8 @@ const getWindow = () => document.querySelector<HTMLElement>('[data-preview-windo
 const getTitleBar = () => document.querySelector<HTMLElement>('[data-preview-title-bar]');
 
 function resetMocks() {
-  localStorage.removeItem('spectre-preview-platform');
+  // The tests would start as Linux on CI, where text has another size.
+  localStorage.setItem('spectre-preview-platform', 'macos');
   mocks.initGhosttyMock.mockReset();
   // Only passed on, so any object will do.
   mocks.initGhosttyMock.mockResolvedValue({});
@@ -303,6 +304,7 @@ describe('GhosttyPreview lifecycle', () => {
     ['Win32', 'macos', 13, 'OS:\x1b[0m macOS'],
     ['Linux x86_64', 'linux', 16, 'OS:\x1b[0m Linux'],
   ])('starts as Ghostty looks on %s', async (navigatorPlatform, platform, fontSize, label) => {
+    localStorage.removeItem('spectre-preview-platform');
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue(navigatorPlatform);
     // jsdom names the machine the tests run on here.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
@@ -315,6 +317,7 @@ describe('GhosttyPreview lifecycle', () => {
   });
 
   it('switches to the other system, and remembers it', async () => {
+    localStorage.removeItem('spectre-preview-platform');
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
     const { unmount } = render(<GhosttyPreview />);
@@ -333,7 +336,6 @@ describe('GhosttyPreview lifecycle', () => {
   });
 
   it('draws the window by its settings, without drawing the terminal again', async () => {
-    localStorage.setItem('spectre-preview-platform', 'macos');
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
     const set = (id: string, value: unknown) => act(() => useConfigStore.getState().setValue(id, value));
