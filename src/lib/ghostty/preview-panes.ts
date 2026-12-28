@@ -33,6 +33,8 @@ export interface PaneOverlays {
 
 const DEFAULT_DIM_OPACITY = 0.7;
 const DEFAULT_DURATION_MS = 750;
+// What the label takes on Linux. GTK turns down anything shorter, and the label keeps its default.
+const MIN_LINUX_DURATION_MS = 250;
 // Timers take no more, and one that gets more goes off at once.
 const MAX_DURATION_MS = 2 ** 31 - 1;
 
@@ -55,9 +57,10 @@ function readDuration(value: unknown): number {
   return Math.min(Math.floor(nanoseconds / 1e6), MAX_DURATION_MS);
 }
 
-function readResizeLabel(config: ConfigValues): ResizeLabel | null {
+function readResizeLabel(config: ConfigValues, platform: PreviewPlatform): ResizeLabel | null {
   const position = RESIZE_LABEL_POSITIONS.find((name) => name === config["resize-overlay-position"]) ?? "center";
-  const durationMs = readDuration(config["resize-overlay-duration"]);
+  const setMs = readDuration(config["resize-overlay-duration"]);
+  const durationMs = platform === "linux" && setMs < MIN_LINUX_DURATION_MS ? DEFAULT_DURATION_MS : setMs;
   if (config["resize-overlay"] === "never" || durationMs === 0) return null;
   // They look the same: for `always` too, both systems leave out the sizes a new terminal goes through.
   const mode = config["resize-overlay"] === "always" ? "always" : "after-first";
@@ -86,6 +89,6 @@ export function resolvePaneOverlays(
         : isLight(colors.background) ? "rgb(0 0 0 / 50%)" : "rgb(255 255 255 / 50%)",
     // On Linux it only shows under the mouse, whatever the setting.
     hasDragHandle: platform === "macos" && config["drag-handle"] === "always",
-    resizeLabel: readResizeLabel(config),
+    resizeLabel: readResizeLabel(config, platform),
   };
 }

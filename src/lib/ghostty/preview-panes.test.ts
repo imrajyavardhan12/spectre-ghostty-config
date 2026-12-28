@@ -72,7 +72,14 @@ describe('resolvePaneOverlays', () => {
     expect(resolve({ 'resize-overlay-duration': value }).resizeLabel?.durationMs).toBe(durationMs);
   });
 
-  it('never shows the label for no time at all', () => {
+  it('goes back to the default on Linux for a time shorter than GTK takes', () => {
+    const shown = (value: string) => resolve({ 'resize-overlay-duration': value }, 'linux').resizeLabel?.durationMs;
+    expect(['0', '5s 0', '100ms', '249ms'].map(shown)).toEqual([750, 750, 750, 750]);
+    expect(['250ms', '2s'].map(shown)).toEqual([250, 2000]);
+    expect(resolve({ 'resize-overlay-duration': '100ms' }).resizeLabel?.durationMs).toBe(100);
+  });
+
+  it('never shows the label for no time at all on macOS', () => {
     // A bare zero at the end replaces what comes before it.
     for (const value of ['0', '0ms', '900us', '5s 0', '1h 00']) expect(resolve({ 'resize-overlay-duration': value }).resizeLabel).toBeNull();
   });
