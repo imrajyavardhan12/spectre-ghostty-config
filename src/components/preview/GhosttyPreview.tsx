@@ -6,14 +6,9 @@ import { Loader2, MonitorX, RefreshCw, Monitor } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useConfigStore } from "@/lib/store/config-store";
 import { initGhostty } from "@/lib/ghostty/init";
-import {
-  getPreviewSignature,
-  mapConfigToTerminalOptions,
-  resolvePreviewColors,
-  resolveTitleColor,
-  resolveWindowColors,
-} from "@/lib/ghostty/config-mapper";
+import { getPreviewSignature, mapConfigToTerminalOptions } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent } from "@/lib/ghostty/demo-content";
+import { getShownBackground, resolvePreviewColors, resolveTitleColor } from "@/lib/ghostty/preview-colors";
 import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
 import { drawPreview } from "@/lib/ghostty/preview-renderer";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
@@ -123,11 +118,9 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     const options = mapConfigToTerminalOptions(latest.config, latest.reducedMotion);
     let drawing;
     try {
-      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows) => {
-        const { selectionBackground, selectionForeground } = options.theme;
-        const colors = { ...resolveWindowColors(latest.config), selectionBackground, selectionForeground };
-        return generateDemoContent(latest.appliedTheme, clientOS, cols, colors, rows);
-      });
+      drawing = drawPreview(canvas, ghostty, options, box, (cols, rows) =>
+        generateDemoContent(latest.appliedTheme, clientOS, cols, rows)
+      );
     } catch (reason) {
       // Only drawing can tell that it doesn't work.
       // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -147,7 +140,9 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     return () => clearInterval(blink);
   }, [loadingState, ghostty, box, previewSignature, fontArrivedLate, clientOS, fail]);
 
-  const { background, foreground } = resolvePreviewColors(config);
+  const colors = resolvePreviewColors(config);
+  const { foreground } = colors;
+  const background = getShownBackground(colors);
   const isGtkDecoration = clientOS === "linux";
   const softTitleColor = resolveTitleColor(background, foreground, 0.6);
 

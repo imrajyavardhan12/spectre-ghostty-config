@@ -5,7 +5,7 @@ import {
   resolvePreviewThemeName,
   type PreviewThemeStatus,
 } from "@/lib/ghostty/preview-theme";
-import { mapConfigToTheme } from "@/lib/ghostty/config-mapper";
+import { resolvePreviewColors } from "@/lib/ghostty/preview-colors";
 
 describe("resolvePreviewThemeName", () => {
   it("returns single theme names as-is", () => {
@@ -79,8 +79,6 @@ describe("mergePreviewTheme", () => {
     expect(merged.background).toBe("#000000");
     expect(merged.foreground).toBe("#c0caf5");
 
-    const colors = mapConfigToTheme(merged);
-    expect(colors.black).toBe("#15161e");
-    expect(colors.red).toBe("#ff0000");
+    expect(resolvePreviewColors(merged).palette.slice(0, 2)).toEqual(["#15161e", "#ff0000"]);
   });
 });

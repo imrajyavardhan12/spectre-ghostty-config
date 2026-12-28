@@ -1,9 +1,17 @@
 import type { Ghostty } from "ghostty-web";
 import type { PreviewOptions } from "./config-mapper";
-import { readScreen, type Screen, type ScreenCell } from "./preview-screen";
+import {
+  getCellBackground,
+  getCellForeground,
+  getCursorColors,
+  getShownBackground,
+  type Paint,
+} from "./preview-colors";
+import { readScreen, type ScreenCell } from "./preview-screen";
 
 /**
- * Draws the preview's terminal: Ghostty's engine decides what is in each cell, and this puts it on a canvas.
+ * Draws the preview's terminal: Ghostty's engine decides what is in each cell, `preview-colors.ts` which colors that
+ * means, and this puts it on a canvas.
  * Sizes and shapes follow Ghostty's own renderer (`font/Metrics.zig` and `font/sprite/draw` at the commit in
  * compatibility.json). Every length here is in device pixels, as it is there.
  */
@@ -31,8 +39,6 @@ const LINE_THICKNESS = 0.05;
 const UNDERLINE_BELOW_BASELINE = 0.155;
 const STRIKETHROUGH_ABOVE_BASELINE = 0.32;
 
-// Ghostty's default `faint-opacity`.
-const FAINT_OPACITY = 0.5;
 const CURSOR_THICKNESS = 1;
 
 const PRINTABLE_ASCII = Array.from({ length: 95 }, (_, index) => String.fromCharCode(32 + index));
@@ -84,20 +90,26 @@ function getShape(text: string, { width, height, lineThickness }: CellMetrics): 
   }
 }
 
+function setPaint(context: CanvasRenderingContext2D, { color, alpha }: Paint) {
+  context.fillStyle = color;
+  context.globalAlpha = alpha;
+}
+
 function drawCell(
   context: CanvasRenderingContext2D,
   cell: ScreenCell,
   metrics: CellMetrics,
+  paints: { text: Paint; lines: Paint },
   getFont: (cell: ScreenCell) => string
 ) {
   const left = cell.x * metrics.width;
   const top = cell.y * metrics.height;
   const width = cell.width * metrics.width;
 
-  context.globalAlpha = cell.faint ? FAINT_OPACITY : 1;
-  context.fillStyle = cell.foreground;
+  setPaint(context, paints.lines);
   if (cell.underline) context.fillRect(left, top + metrics.underlineTop, width, metrics.lineThickness);
   if (cell.text) {
+    setPaint(context, paints.text);
     const shape = getShape(cell.text, metrics);
     if (shape) {
       const [x, y, shapeWidth, shapeHeight] = shape;
@@ -106,32 +118,56 @@ function drawCell(
       context.font = getFont(cell);
       context.fillText(cell.text, left, top + metrics.baseline);
     }
+    setPaint(context, paints.lines);
   }
   if (cell.strikethrough) context.fillRect(left, top + metrics.strikethroughTop, width, metrics.lineThickness);
-  context.globalAlpha = 1;
 }
 
 function drawCursor(
   context: CanvasRenderingContext2D,
-  { x, y }: NonNullable<Screen["cursor"]>,
+  cell: ScreenCell,
   metrics: CellMetrics,
-  { cursorStyle, theme }: PreviewOptions
+  cursorStyle: PreviewOptions["cursorStyle"]
 ) {
-  const left = x * metrics.width;
-  const top = y * metrics.height;
-  context.fillStyle = theme.cursor;
+  const left = cell.x * metrics.width;
+  const top = cell.y * metrics.height;
+  const width = cell.width * metrics.width;
+  const { height } = metrics;
   switch (cursorStyle) {
     case "bar":
       // Half over the cell before it, so it sits between the two characters.
-      context.fillRect(left - Math.ceil(CURSOR_THICKNESS / 2), top, CURSOR_THICKNESS, metrics.height);
+      context.fillRect(left - Math.ceil(CURSOR_THICKNESS / 2), top, CURSOR_THICKNESS, height);
       break;
     case "underline":
-      context.fillRect(left, top + metrics.underlineTop, metrics.width, CURSOR_THICKNESS);
+      context.fillRect(left, top + metrics.underlineTop, width, CURSOR_THICKNESS);
+      break;
+    case "block_hollow":
+      context.fillRect(left, top, width, CURSOR_THICKNESS);
+      context.fillRect(left, top + height - CURSOR_THICKNESS, width, CURSOR_THICKNESS);
+      // The sides leave the corners out, which would show twice as strong with `cursor-opacity`.
+      for (const x of [left, left + width - CURSOR_THICKNESS]) {
+        context.fillRect(x, top + CURSOR_THICKNESS, CURSOR_THICKNESS, height - 2 * CURSOR_THICKNESS);
+      }
       break;
     default:
-      context.fillRect(left, top, metrics.width, metrics.height);
+      context.fillRect(left, top, width, height);
   }
 }
+
+/** Stands in for the cell under the cursor when nothing is written there. */
+const EMPTY_CELL: Omit<ScreenCell, "x" | "y"> = {
+  width: 1,
+  text: "",
+  foreground: null,
+  background: null,
+  bold: false,
+  italic: false,
+  faint: false,
+  underline: false,
+  strikethrough: false,
+  inverse: false,
+  highlight: null,
+};
 
 /**
  * Draws on `canvas`, filling a box of this size in CSS pixels. `getText` gets the size of the screen that fits.
@@ -161,7 +197,10 @@ export function drawPreview(
   const cols = Math.max(1, Math.floor(width / metrics.width));
   const rows = Math.max(1, Math.floor(height / metrics.height));
 
-  const screen = readScreen(ghostty, getText(cols, rows), cols, rows, options.theme);
+  const { colors, cursorStyle } = options;
+  const { cells, cursor } = readScreen(ghostty, getText(cols, rows), cols, rows);
+  const cursorCell =
+    cursor && (cells.find(({ x, y }) => x === cursor.x && y === cursor.y) ?? { ...EMPTY_CELL, ...cursor });
 
   // Setting the size clears the canvas and resets the context.
   canvas.width = width;
@@ -170,16 +209,33 @@ export function drawPreview(
   canvas.style.height = `${height / scale}px`;
 
   const paint = (cursorShown: boolean) => {
-    context.fillStyle = options.theme.background;
+    setPaint(context, { color: getShownBackground(colors), alpha: 1 });
     context.fillRect(0, 0, width, height);
     // Every background first: a glyph can reach into the cell beside it.
-    for (const cell of screen.cells) {
-      if (cell.background === options.theme.background) continue;
-      context.fillStyle = cell.background;
+    for (const cell of cells) {
+      const fill = getCellBackground(cell, colors);
+      if (!fill) continue;
+      setPaint(context, fill);
       context.fillRect(cell.x * metrics.width, cell.y * metrics.height, cell.width * metrics.width, metrics.height);
     }
-    for (const cell of screen.cells) drawCell(context, cell, metrics, getFont);
-    if (cursorShown && screen.cursor) drawCursor(context, screen.cursor, metrics, options);
+
+    const shownCursor = cursorShown && cursorCell ? { cell: cursorCell, ...getCursorColors(cursorCell, colors) } : null;
+    const putCursor = () => {
+      if (!shownCursor) return;
+      setPaint(context, shownCursor.cursor);
+      drawCursor(context, shownCursor.cell, metrics, cursorStyle);
+    };
+    // A block goes behind the text, which takes a color of its own there. The others go in front.
+    const isBlock = cursorStyle === "block";
+    if (isBlock) putCursor();
+    for (const cell of cells) {
+      const paints =
+        isBlock && cell === shownCursor?.cell
+          ? { text: shownCursor.text, lines: shownCursor.text }
+          : getCellForeground(cell, colors);
+      drawCell(context, cell, metrics, paints, getFont);
+    }
+    if (!isBlock) putCursor();
   };
   paint(true);
 

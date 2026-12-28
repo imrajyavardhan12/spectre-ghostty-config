@@ -1,8 +1,8 @@
 /**
  * The settings whose effect the preview draws, each with what to know about seeing it, if anything.
  *
- * Reading a setting isn't enough: the web engine takes `cursor-text` and never draws it. e2e/preview-labels.spec.ts
- * compares the terminal's pixels for each of these, and GhosttyPreview.test.tsx fails when the preview starts reading
+ * Reading a setting isn't enough, the sample has to have something it changes. e2e/preview-labels.spec.ts compares
+ * the terminal's pixels for each of these, and GhosttyPreview.test.tsx fails when the preview starts reading
  * a setting that isn't here.
  */
 const PREVIEWED_SETTINGS = new Map<string, string | null>([
@@ -15,9 +15,21 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["selection-background", null],
   ["selection-foreground", null],
   ["cursor-color", null],
-  ["cursor-style", "The preview draws a hollow block as a solid one."],
+  ["cursor-text", null],
+  ["cursor-opacity", null],
+  ["cursor-style", null],
   ["cursor-style-blink", null],
-  ["palette", "The preview uses colors 0 to 15."],
+  ["bold-color", null],
+  ["faint-opacity", null],
+  ["minimum-contrast", null],
+  ["background-opacity-cells", "You only see it with a background opacity below 1."],
+  ["search-foreground", null],
+  ["search-background", null],
+  ["search-selected-foreground", null],
+  ["search-selected-background", null],
+  ["palette", null],
+  ["palette-generate", "It needs a theme or a palette color to start from."],
+  ["palette-harmonious", "It only changes light themes, with the extended palette generated."],
 ]);
 
 export const PREVIEWED_SETTING_IDS = [...PREVIEWED_SETTINGS.keys()];

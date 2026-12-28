@@ -1,3 +1,5 @@
+import { highlight } from "./preview-screen";
+
 const ESC = "\x1b";
 const CSI = `${ESC}[`;
 
@@ -9,6 +11,8 @@ const ITALIC = `${CSI}3m`;
 const UNDERLINE = `${CSI}4m`;
 const INVERSE = `${CSI}7m`;
 const STRIKETHROUGH = `${CSI}9m`;
+
+const BG_BLUE = `${CSI}44m`;
 
 const FG_BLACK = `${CSI}30m`;
 const FG_RED = `${CSI}31m`;
@@ -28,33 +32,28 @@ const FG_BRIGHT_MAGENTA = `${CSI}95m`;
 const FG_BRIGHT_CYAN = `${CSI}96m`;
 const FG_BRIGHT_WHITE = `${CSI}97m`;
 
-/** The colors the sample writes out itself, as #rrggbb. */
-export interface SampleColors {
-  background: string;
-  foreground: string;
-  selectionBackground: string;
-  selectionForeground: string;
-}
+const SELECTED = highlight("selection");
+const FOUND = highlight("search");
+const FOUND_CURRENT = highlight("search-selected");
 
-/** Text in exactly these colors, or plain inverse when they aren't known. */
-function paint(text?: string, fill?: string): string {
-  const channels = (color = "") => /^#([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(color)?.slice(1).map((hex) => parseInt(hex, 16));
-  const textChannels = channels(text);
-  const fillChannels = channels(fill);
-  return textChannels && fillChannels ? `${CSI}38;2;${textChannels.join(";")};48;2;${fillChannels.join(";")}m` : INVERSE;
-}
+// Saves the cursor's place, and goes back there.
+const SAVE_CURSOR = `${ESC}7`;
+const RESTORE_CURSOR = `${ESC}8`;
 
-/**
- * Swaps the window's colors. The engine's own inverse uses the background it paints, which `background-opacity`
- * has faded; Ghostty writes inverse text in the full color.
- */
-function inverse(colors?: SampleColors): string {
-  return paint(colors?.background, colors?.foreground);
-}
+/** Half typed, with the cursor back at the start, so there is text under it. */
+const TYPED = `${SAVE_CURSOR}exit${RESTORE_CURSOR}`;
 
-/** Looks like selected text, so the selection colors show without selecting any. */
-function selected(colors?: SampleColors): string {
-  return paint(colors?.selectionForeground, colors?.selectionBackground);
+const EXTENDED_COLORS_PER_ROW = 24;
+
+/** Colors 16 to 255, two to a character: the upper half in the text color, the lower half in the background's. */
+function getExtendedPalette(indent: string): string[] {
+  const columns = Array.from({ length: EXTENDED_COLORS_PER_ROW }, (_, column) => column);
+  return [16, 64, 112, 160, 208].map((first) => {
+    const swatches = columns.map(
+      (column) => `${CSI}38;5;${first + column};48;5;${first + EXTENDED_COLORS_PER_ROW + column}m▀`
+    );
+    return `${indent}${swatches.join("")}${RESET}`;
+  });
 }
 
 /** Cut a name that would wrap, ending it with an ellipsis. */
@@ -81,13 +80,13 @@ interface Part {
 
 /** How many rows a line takes once it wraps. Every character of the sample is one column wide. */
 function countRows(line: string, cols: number): number {
-  const length = [...line.replace(/\x1b\[[0-9;]*m/g, "")].length;
+  const length = [...line.replace(/\x1b(\[[0-9;]*m|[78])/g, "")].length;
   return Math.max(1, Math.ceil(length / cols));
 }
 
 /**
- * The parts one after the other, without as many as it takes to fit, so the top doesn't scroll away. The palette is the
- * last to stay. The cursor follows whatever is left.
+ * The parts one after the other, without as many as it takes to fit, so the top doesn't scroll away. Colors 0 to 15
+ * are the last to stay. The cursor follows whatever is left.
  */
 function joinToFit(parts: Part[], cols = Infinity, rows = Infinity): string {
   let kept = parts;
@@ -103,13 +102,12 @@ export function generateDemoContent(
   theme?: string | null,
   os?: string,
   cols?: number,
-  colors?: SampleColors,
   rows?: number
 ): string {
   const themeName = theme?.replace(CONTROL_CHARACTERS, "");
   const osLabel = os === "linux" ? "Linux" : os === "windows" ? "Windows" : "macOS";
 
-  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, colors, rows);
+  if (cols !== undefined && isCompactDemoWidth(cols)) return generateCompactDemoContent(themeName, osLabel, cols, rows);
 
   // The logo and what is beside and under it.
   const header: string[] = [];
@@ -138,7 +136,8 @@ export function generateDemoContent(
 
   const styles: string[] = [];
   styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}  ${selected(colors)}Selected${RESET}`);
+  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}  ${SELECTED}Selected${RESET}`);
+  styles.push(`  ${FOUND}Search match${RESET}  ${FOUND_CURRENT}Current match${RESET}  ${BG_BLUE}Background${RESET}`);
 
   const session: string[] = [];
   session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
@@ -163,13 +162,14 @@ export function generateDemoContent(
       { lines: header, drop: 3 },
       { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 5 },
       { lines: palette },
+      { lines: getExtendedPalette(" ".repeat("  Normal:  ".length)), drop: 6 },
       { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 5 },
-      { lines: styles, drop: 6 },
+      { lines: styles, drop: 7 },
       { lines: [""], drop: 5 },
       { lines: session, drop: 4 },
       { lines: listing, drop: 1 },
       { lines: status, drop: 2 },
-      { lines: [`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ `], drop: 7 },
+      { lines: [`  ${FG_GREEN}user${RESET}@${FG_BLUE}ghostty${RESET}:${FG_CYAN}~${RESET}$ ${TYPED}`], drop: 8 },
     ],
     cols,
     rows
@@ -181,7 +181,6 @@ function generateCompactDemoContent(
   themeName: string | null | undefined,
   osLabel: string,
   cols: number,
-  colors?: SampleColors,
   rows?: number
 ): string {
   const header: string[] = [];
@@ -213,8 +212,9 @@ function generateCompactDemoContent(
 
   const styles: string[] = [];
   styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}`);
-  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${inverse(colors)}Inverse${RESET}`);
-  styles.push(`  ${selected(colors)}Selected${RESET}`);
+  styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}`);
+  styles.push(`  ${SELECTED}Selected${RESET}  ${BG_BLUE}Background${RESET}`);
+  styles.push(`  ${FOUND}Match${RESET}  ${FOUND_CURRENT}Current match${RESET}`);
 
   const session: string[] = [];
   session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
@@ -239,13 +239,14 @@ function generateCompactDemoContent(
       { lines: header, drop: 3 },
       { lines: [`  ${BOLD}${FG_WHITE}Color Palette${RESET}`], drop: 5 },
       { lines: palette },
+      { lines: getExtendedPalette("  "), drop: 6 },
       { lines: ["", `  ${BOLD}${FG_WHITE}Text Styles${RESET}`], drop: 5 },
-      { lines: styles, drop: 6 },
+      { lines: styles, drop: 7 },
       { lines: [""], drop: 5 },
       { lines: session, drop: 4 },
       { lines: listing, drop: 1 },
       { lines: status, drop: 2 },
-      { lines: [`  ${prompt} `], drop: 7 },
+      { lines: [`  ${prompt} ${TYPED}`], drop: 8 },
     ],
     cols,
     rows

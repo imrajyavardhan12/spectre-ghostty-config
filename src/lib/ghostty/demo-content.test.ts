@@ -4,7 +4,7 @@ import { WIDE_DEMO_COLS, generateDemoContent } from "./demo-content";
 
 // Escape sequences take no columns; every other character here is one column wide.
 function visibleLines(content: string): string[] {
-  const text = content.replace(/\x1b\[[0-9;]*[A-Za-z]/g, "");
+  const text = content.replace(/\x1b(\[[0-9;]*[A-Za-z]|[78])/g, "");
   return text.split("\r\n");
 }
 
@@ -26,18 +26,6 @@ describe("generateDemoContent", () => {
     expect(widest(content)).toBeLessThanOrEqual(cols);
   });
 
-  it.each([36, 60])("writes inverse and selected text in the given colors at %i columns", (cols) => {
-    const colors = {
-      background: "#102030",
-      foreground: "#ffeedd",
-      selectionBackground: "#0000ff",
-      selectionForeground: "#ffff00",
-    };
-    expect(generateDemoContent(null, "macos", cols, colors)).toContain("\x1b[38;2;255;255;0;48;2;0;0;255mSelected");
-    expect(generateDemoContent(null, "macos", cols, colors)).toContain("\x1b[38;2;16;32;48;48;2;255;238;221mInverse");
-    expect(generateDemoContent(null, "macos", cols)).toContain("\x1b[7mInverse");
-  });
-
   it("cuts a long theme name to fit rather than wrapping it, in either layout", () => {
     const longest = GHOSTTY_BUILTIN_THEMES.reduce((a, b) => (b.length > a.length ? b : a));
 
@@ -48,11 +36,11 @@ describe("generateDemoContent", () => {
   });
 
   it.each([
-    ["wide", 60, 5],
-    ["compact", 36, 6],
+    ["wide", 60, 6],
+    ["compact", 36, 7],
   ])("leaves lines out of the %s sample rather than scrolling its top away", (_, cols, fewest) => {
     const everything = visibleLines(generateDemoContent("Nord", "macos", cols));
-    const fitted = (rows: number) => visibleLines(generateDemoContent("Nord", "macos", cols, undefined, rows));
+    const fitted = (rows: number) => visibleLines(generateDemoContent("Nord", "macos", cols, rows));
 
     expect(fitted(everything.length)).toEqual(everything);
     // The empty first line goes before anything with text in it.
@@ -63,13 +51,14 @@ describe("generateDemoContent", () => {
       expect(lines.length, `${rows} rows`).toBeLessThanOrEqual(rows);
       // What the settings change stays, in order, down to the prompt with the cursor.
       const text = lines.join("\n");
-      expect(text, `${rows} rows`).toMatch(/███[^]*Underline[^]*Selected[^]*\n {2}user@ghostty:~\$ $/);
+      expect(text.includes("▀".repeat(24)), `${rows} rows`).toBe(rows >= fewest + 5);
+      expect(text, `${rows} rows`).toMatch(/███[^]*Underline[^]*Selected[^]*\n {2}user@ghostty:~\$ exit$/);
     }
 
     // Then the text styles go, then the prompt, and the palette never does.
     const [normal, bright, ...rest] = fitted(fewest - 1);
     expect([normal, bright].every((line) => line.includes("███"))).toBe(true);
-    expect(rest).toEqual(["  user@ghostty:~$ "]);
+    expect(rest).toEqual(["  user@ghostty:~$ exit"]);
     expect(fitted(2)).toEqual([normal, bright]);
   });
 

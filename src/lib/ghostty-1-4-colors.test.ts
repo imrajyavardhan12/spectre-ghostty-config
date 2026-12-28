@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { getOptionById } from "@/data/ghostty-options";
-import { mapConfigToTheme } from "@/lib/ghostty/config-mapper";
+import { resolvePreviewColors } from "@/lib/ghostty/preview-colors";
 import { validateSharedConfig } from "@/lib/security/validate-shared-config";
 import { exportGhosttyConfig } from "@/lib/utils/config-export";
 import { analyzeGhosttyConfig } from "@/lib/utils/config-import-analysis";
@@ -58,22 +58,20 @@ describe("the color forms Ghostty 1.4.0 added", () => {
   });
 
   it("reach the preview as #rrggbb, because the terminal canvas reads CSS colors", () => {
-    expect(
-      mapConfigToTheme({
-        background: "rgb:00/00/ff",
-        foreground: "rgbi:1/1/1",
-        "cursor-color": "#fff000fff",
-        "selection-background": "abc",
-        palette: ["1=rgb:ff/00/00", "2=dark slate gray"],
-      })
-    ).toMatchObject({
+    const colors = resolvePreviewColors({
+      background: "rgb:00/00/ff",
+      foreground: "rgbi:1/1/1",
+      "cursor-color": "#fff000fff",
+      "selection-background": "abc",
+      palette: ["1=rgb:ff/00/00", "2=dark slate gray"],
+    });
+    expect(colors).toMatchObject({
       background: "#0000ff",
       foreground: "#ffffff",
       cursor: "#ff00ff",
-      selectionBackground: "#aabbcc",
-      red: "#ff0000",
-      green: "#2f4f4f",
+      highlights: { selection: { background: "#aabbcc" } },
     });
+    expect(colors.palette.slice(1, 3)).toEqual(["#ff0000", "#2f4f4f"]);
   });
 });
 
