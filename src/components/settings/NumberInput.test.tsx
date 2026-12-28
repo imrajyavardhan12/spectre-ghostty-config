@@ -143,4 +143,29 @@ describe('NumberInput', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Increase Cursor Opacity' }));
     expect(useConfigStore.getState().config['cursor-opacity']).toBe(0.284);
   });
+
+  it("warns at Ghostty's own font size limits, not at the ends of the slider", () => {
+    render(<NumberInput option={getOptionById('font-size') as NumberOption} />);
+    const input = screen.getByLabelText('Font Size');
+
+    fireEvent.change(input, { target: { value: '200' } });
+    expect(useConfigStore.getState().config['font-size']).toBe(200);
+    expect(screen.queryByRole('status')).toBeNull();
+    const slider = screen.getByRole('slider');
+    expect([slider.getAttribute('aria-valuemin'), slider.getAttribute('aria-valuemax')]).toEqual(['4', '128']);
+
+    fireEvent.change(input, { target: { value: '300' } });
+    expect(screen.getByRole('status').textContent).toBe('Ghostty will clamp values above 255 down to 255 when it reloads the config.');
+  });
+
+  it("doesn't claim a limit Ghostty doesn't have", () => {
+    render(<NumberInput option={getOptionById('quick-terminal-animation-duration') as NumberOption} />);
+
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '20' } });
+    expect(screen.queryByRole('status')).toBeNull();
+    fireEvent.change(screen.getByRole('spinbutton'), { target: { value: '-1' } });
+    expect(screen.queryByRole('status')).toBeNull();
+    const slider = screen.getByRole('slider');
+    expect([slider.getAttribute('aria-valuemin'), slider.getAttribute('aria-valuemax')]).toEqual(['0', '10']);
+  });
 });

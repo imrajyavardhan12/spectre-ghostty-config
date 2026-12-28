@@ -19,7 +19,7 @@ import { allOptions } from "@/data/ghostty-options";
 import { validateConfigValue } from "@/lib/utils/config-validation";
 import { resolveRenamedKey } from "@/lib/utils/config-options";
 import { findKeybindDelimiter } from "@/lib/utils/keybind-validation";
-import { repairSavedKeybind, repairSavedValue } from "@/lib/utils/saved-values";
+import { repairSavedKeybind, repairSavedPalette, repairSavedValue } from "@/lib/utils/saved-values";
 import { containsUnsafeValueCharacters } from "@/lib/security/config-value-safety";
 
 /** Hard caps applied during validation. Generous enough for any realistic
@@ -79,10 +79,15 @@ function validateValueForOption(
     case "color":
       return validateValueUsingEditorRules(option, rawValue);
 
-    case "palette":
-      return validateStringArray(rawValue, (entry) =>
+    case "palette": {
+      const entries = validateStringArray(rawValue, (entry) =>
         validatePaletteEntry(entry)
       );
+      if (!entries || entries.length === 0) return entries;
+      // Not reported unless none is left: Ghostty skips these lines, so the config does the same without them.
+      const readable = repairSavedPalette(entries);
+      return readable.length > 0 ? readable : null;
+    }
 
     case "keybind":
       return validateStringArray(rawValue, (entry) =>

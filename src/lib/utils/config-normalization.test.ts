@@ -48,6 +48,13 @@ describe("normalizeConfigValues", () => {
     ).toEqual({});
   });
 
+  it("drops palette colors Ghostty can't read, which the editor stored half typed up to 0.8.0", () => {
+    expect(normalizeConfigValues({ palette: ["1=#ff00", "2=#00ff00", "3=re", "200=dark slate gray"] })).toEqual({
+      palette: ["2=#00ff00", "200=dark slate gray"],
+    });
+    expect(normalizeConfigValues({ palette: ["1=#ff00"] })).toEqual({});
+  });
+
   // A default in our schema can be wrong, change in a Ghostty release or differ per platform.
   // None of that may cost someone a setting they wrote down.
   it("carries every option's own default through import, export, a share link and a reload", () => {
