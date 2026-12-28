@@ -113,7 +113,7 @@ describe('readScreen', () => {
   it.each([36, 60])('has text under the cursor, and every color of the palette, at %i columns', (cols) => {
     const { cells, cursor } = readScreen(ghostty, generateDemoContent('Nord', 'macos', cols), cols, 45);
 
-    expect(cells.find(({ x, y }) => x === cursor?.x && y === cursor.y)?.text).toBe('e');
+    expect(cells.find(({ x, y }) => x === cursor?.x && y === cursor.y)?.text).toBe('!');
     const shown = new Set(cells.flatMap(({ foreground, background }) => [foreground, background]));
     for (let color = 0; color < 256; color++) expect(shown).toContain(color);
   });

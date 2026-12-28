@@ -40,8 +40,11 @@ const FOUND_CURRENT = highlight("search-selected");
 const SAVE_CURSOR = `${ESC}7`;
 const RESTORE_CURSOR = `${ESC}8`;
 
-/** Half typed, with the cursor back at the start, so there is text under it. */
-const TYPED = `${SAVE_CURSOR}exit${RESTORE_CURSOR}`;
+/** Half typed, with the cursor back on `!=`, so there is text under it, and a ligature for it to break. */
+const TYPED = `[ a ${SAVE_CURSOR}!= b ]${RESTORE_CURSOR}`;
+
+/** Ligatures in JetBrains Mono, and in most fonts that have any. */
+const LIGATURES = "-> => != ===";
 
 const EXTENDED_COLORS_PER_ROW = 24;
 
@@ -138,6 +141,7 @@ export function generateDemoContent(
   styles.push(`  ${RESET}Normal${RESET}  ${BOLD}Bold${RESET}  ${DIM}Dim${RESET}  ${ITALIC}Italic${RESET}  ${OVERLINE}Overline${RESET}`);
   styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}  ${SELECTED}Selected${RESET}`);
   styles.push(`  ${FOUND}Search match${RESET}  ${FOUND_CURRENT}Current match${RESET}  ${BG_BLUE}Background${RESET}`);
+  styles.push(`  ${BOLD}${ITALIC}Bold italic${RESET}  Ligatures: ${LIGATURES}`);
 
   const session: string[] = [];
   session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);
@@ -215,6 +219,7 @@ function generateCompactDemoContent(
   styles.push(`  ${UNDERLINE}Underline${RESET}  ${STRIKETHROUGH}Strike${RESET}  ${INVERSE}Inverse${RESET}`);
   styles.push(`  ${OVERLINE}Overline${RESET}  ${SELECTED}Selected${RESET}  ${FOUND}Match${RESET}`);
   styles.push(`  ${FOUND_CURRENT}Current match${RESET}  ${BG_BLUE}Background${RESET}`);
+  styles.push(`  ${BOLD}${ITALIC}Bold italic${RESET}  ${LIGATURES}`);
 
   const session: string[] = [];
   session.push(`  ${BOLD}${FG_WHITE}Sample Terminal Session${RESET}`);

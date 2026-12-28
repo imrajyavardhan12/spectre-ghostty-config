@@ -271,8 +271,13 @@ function keepContrast(paint: Paint, cell: StyledCell, colors: PreviewColors): Pa
 // Box lines, blocks, Powerline and legacy computing symbols: pictures, not text, so they keep their color.
 const GRAPHICS = /^[\u2500-\u259f\ue0b0-\ue0d7\u{1fb00}-\u{1fbff}\u{1cc00}-\u{1cebf}]/u;
 
-/** The colors of what is in the cell: its text, and the lines under and through it. */
-export function getCellForeground(cell: StyledCell, colors: PreviewColors): { text: Paint; lines: Paint } {
+/** The colors of what is in a cell: its text, and the lines under and through it. */
+export interface CellPaints {
+  text: Paint;
+  lines: Paint;
+}
+
+export function getCellForeground(cell: StyledCell, colors: PreviewColors): CellPaints {
   const own = getStyleColors(cell, colors);
   const color = cell.highlight
     ? pickCellColor(colors.highlights[cell.highlight].foreground, cell, colors)

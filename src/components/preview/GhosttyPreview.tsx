@@ -33,7 +33,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const [ghostty, setGhostty] = useState<Ghostty | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clientOS] = useState<ClientOS>(() => detectClientOS());
-  const [fontArrivedLate, setFontArrivedLate] = useState(false);
+  const [fontArrivals, setFontArrivals] = useState(0);
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [gridSize, setGridSize] = useState<{ cols: number; rows: number } | null>(null);
 
@@ -85,14 +85,16 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     };
   }, [loadingState, fail]);
 
-  // The first drawing waits only so long for the font. Draw again if it comes after that.
+  // The first drawing waits only so long for the font. Draw again for each of its files that comes after that.
   useEffect(() => {
     const font = loadGhosttyFont();
     if (font.settled) return;
     let isCurrent = true;
-    void font.loaded.then((loaded) => {
-      if (loaded && isCurrent) setFontArrivedLate(true);
-    });
+    for (const file of font.files) {
+      void file.then((loaded) => {
+        if (loaded && isCurrent) setFontArrivals((count) => count + 1);
+      });
+    }
     return () => {
       isCurrent = false;
     };
@@ -138,7 +140,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
       paint(cursorShown);
     }, CURSOR_BLINK_MS);
     return () => clearInterval(blink);
-  }, [loadingState, ghostty, box, previewSignature, fontArrivedLate, clientOS, fail]);
+  }, [loadingState, ghostty, box, previewSignature, fontArrivals, clientOS, fail]);
 
   const colors = resolvePreviewColors(config);
   const { foreground } = colors;
