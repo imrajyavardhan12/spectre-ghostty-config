@@ -22,7 +22,7 @@
 
 ## Features
 
-- 👻 **Ghostty-Powered Preview** - Live terminal-style preview powered by [ghostty-web](https://github.com/coder/ghostty-web) for mapped fonts, colors, palettes, and cursor settings
+- 👻 **Ghostty-Powered Preview** - Live terminal-style preview powered by [ghostty-web](https://github.com/coder/ghostty-web) for fonts, ligatures, spacing, colors, palettes, and cursor settings
 - 🎨 **Visual Color Editor** - Pick colors with an intuitive color picker and palette editor
 - 🎭 **Hundreds of Themes** - Browse and apply Ghostty's built-in themes, from iTerm2 Color Schemes, with one click
 - 🔤 **Font Configuration** - Configure font families, sizes, styles, and OpenType features
@@ -127,7 +127,7 @@ rapid typing on one setting collapses into a single step, and a new edit clears 
 
 ## Ghostty Source of Truth
 
-Spectre `0.8.x` currently targets [Ghostty 1.4.0](https://ghostty.org/docs/install/release-notes/1-4-0). The local schema contains all 213 public option IDs from that stable release. See the [compatibility policy](COMPATIBILITY.md) for the exact guarantees, version behavior, verification snapshot, and browser-preview limits.
+Spectre `0.9.x` currently targets [Ghostty 1.4.0](https://ghostty.org/docs/install/release-notes/1-4-0). The local schema contains all 213 public option IDs from that stable release. See the [compatibility policy](COMPATIBILITY.md) for the exact guarantees, version behavior, verification snapshot, and browser-preview limits.
 
 Spectre treats the official Ghostty project as the source of truth for configuration behavior:
 
