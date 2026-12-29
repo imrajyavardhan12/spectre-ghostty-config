@@ -59,6 +59,24 @@ describe('TextInputWithSuggestions', () => {
     expect(String(useConfigStore.getState().config['background-blur'] ?? 'false')).not.toContain(',');
   });
 
+  it("offers macOS's glass, and says which Ghostty it needs", () => {
+    const { rerender } = render(<TextInputWithSuggestions option={single} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear glass' }));
+    expect(useConfigStore.getState().config['background-blur']).toBe('macos-glass-clear');
+
+    act(() => useConfigStore.getState().setTargetVersion('1.2.3'));
+    expect(screen.getByRole('button', { name: 'Regular glass (1.3+)' })).toBeInTheDocument();
+    // The one in use stays when newer ones are hidden.
+    act(() => useConfigStore.getState().setHideUnsupported(true));
+    rerender(<TextInputWithSuggestions option={single} />);
+    expect(screen.queryByRole('button', { name: /Regular glass/ })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Clear glass (1.3+)' }).getAttribute('aria-pressed')).toBe('true');
+    act(() => {
+      useConfigStore.getState().setHideUnsupported(false);
+      useConfigStore.getState().setTargetVersion('1.4.0');
+    });
+  });
+
   it('labels the chips by what a click does', () => {
     const { rerender } = render(<TextInputWithSuggestions option={flags} />);
     expect(screen.getByText('Add')).toBeTruthy();

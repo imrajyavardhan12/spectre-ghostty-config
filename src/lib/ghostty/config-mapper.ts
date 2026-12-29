@@ -1,4 +1,7 @@
+import { getOptionById } from "@/data/ghostty-options";
+import type { NumberOption } from "@/lib/schema/types";
 import type { ConfigValues } from "@/lib/store/config-store";
+import { getDefaultOn } from "@/lib/utils/config-options";
 import { resolvePictureStyle, type PictureStyle } from "@/lib/ghostty/preview-background";
 import { resolvePreviewColors, type PreviewColors } from "@/lib/ghostty/preview-colors";
 import { resolvePreviewFonts, type PreviewFonts } from "@/lib/ghostty/preview-faces";
@@ -23,7 +26,7 @@ function mapCursorBlink(blink: unknown, reducedMotion: boolean): boolean {
 // and a screen full of it takes the engine a long time and a lot of memory. Typing "16" passes through "1".
 const MIN_FONT_SIZE = 4;
 const MAX_FONT_SIZE = 255;
-const DEFAULT_FONT_SIZE: Record<PreviewPlatform, number> = { macos: 13, linux: 12 };
+const FONT_SIZE_OPTION = getOptionById("font-size") as NumberOption;
 
 /** What the preview's terminal is drawn with. */
 export interface PreviewOptions {
@@ -45,7 +48,7 @@ export function mapConfigToTerminalOptions(
   platform: PreviewPlatform = "macos"
 ): PreviewOptions {
   const size = parseFloat(String(config["font-size"]));
-  const points = Number.isNaN(size) ? DEFAULT_FONT_SIZE[platform] : Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
+  const points = Number.isNaN(size) ? Number(getDefaultOn(FONT_SIZE_OPTION, platform)) : Math.min(Math.max(size, MIN_FONT_SIZE), MAX_FONT_SIZE);
   const cursorStyle = CURSOR_STYLES.find((style) => style === config["cursor-style"]) ?? "block";
   const cursorBlink = mapCursorBlink(config["cursor-style-blink"], reducedMotion);
 

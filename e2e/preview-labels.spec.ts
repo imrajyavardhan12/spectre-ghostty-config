@@ -445,7 +445,7 @@ test("draws a ligature that letter spacing would break, and keeps the text aroun
   await page.close();
 });
 
-for (const pixels of ["random", "empty"] as const) {
+for (const pixels of ["random", "empty", "no"] as const) {
   test(`stays on the grid in a browser that hands out ${pixels} canvas pixels`, async ({ browser }) => {
     // Inter comes with the page and has no italics. The font for tests has no ideographs.
     const { page, read } = await openRecordedPreview(
@@ -454,6 +454,7 @@ for (const pixels of ["random", "empty"] as const) {
     await page.addInitScript((kind) => {
       const getImageData = CanvasRenderingContext2D.prototype.getImageData;
       CanvasRenderingContext2D.prototype.getImageData = function (...args: Parameters<typeof getImageData>) {
+        if (kind === "no") throw new DOMException("Not allowed", "SecurityError");
         const image = getImageData.apply(this, args);
         image.data.forEach((_, index) => (image.data[index] = kind === "random" ? Math.random() * 256 : 255));
         return image;

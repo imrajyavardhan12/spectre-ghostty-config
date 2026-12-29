@@ -28,7 +28,7 @@ describe('usePreviewExtras', () => {
 
   it('still switches when the browser keeps nothing', () => {
     for (const method of ['getItem', 'setItem'] as const) {
-      vi.spyOn(Storage.prototype, method).mockImplementation(() => { throw new Error('blocked'); });
+      vi.spyOn(localStorage, method).mockImplementation(() => { throw new Error('blocked'); });
     }
     const { result } = renderHook(() => usePreviewExtras());
     act(() => result.current[1]('tabs'));

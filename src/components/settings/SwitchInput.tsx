@@ -3,17 +3,19 @@
 import { Switch } from "@/components/ui/switch";
 import { SettingWrapper } from "./SettingWrapper";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
+import { usePreviewPlatform } from "@/lib/hooks/use-preview-platform";
 import { BooleanOption } from "@/lib/schema/types";
+import { getDefaultOn } from "@/lib/utils/config-options";
 
 interface SwitchInputProps {
   option: BooleanOption;
 }
 
 export function SwitchInput({ option }: SwitchInputProps) {
-  const { getValue, setValue, resetValue } = useConfigStore();
-  const value = getValue(option.id) as boolean;
+  const { config, setValue, resetValue } = useConfigStore();
+  const [platform] = usePreviewPlatform();
   const modified = useIsModified(option.id);
-  const checked = value ?? option.default;
+  const checked = (config[option.id] as boolean | undefined) ?? getDefaultOn(option, platform);
 
   return (
     <SettingWrapper

@@ -1,4 +1,4 @@
-import type { ConfigOption, EnumChoice, EnumOption } from "@/lib/schema/types";
+import type { ConfigOption, EnumOption, StringOption, ValueChoice } from "@/lib/schema/types";
 import { GHOSTTY_BUILTIN_THEMES_ADDED_IN } from "@/data/ghostty-builtin-themes";
 import { colorNeedsGhostty14 } from "@/lib/utils/ghostty-color";
 import { resolvePreviewThemeName } from "@/lib/ghostty/preview-theme";
@@ -72,40 +72,42 @@ export function getOptionKeyForTarget(optionId: string, targetVersion: string): 
   return renamed && compareGhosttyVersions(targetVersion, renamed.in) < 0 ? renamed.from : optionId;
 }
 
-/** Release that introduced an enum value, or undefined when it has been there all along. */
-export function getChoiceIntroducedIn(optionId: string, value: unknown): string | undefined {
-  const option = getConfigOption(optionId);
-  if (option?.type !== "enum") return undefined;
-  return option.options.find((choice) => choice.value === value)?.sinceVersion;
+/** The values the editor offers for an option, for any release. */
+function getChoices(option: ConfigOption | undefined): ValueChoice[] {
+  if (option?.type === "enum") return option.options;
+  return (option?.type === "string" && option.validValues) || [];
 }
 
-/** Whether the enum value exists in the target. Unknown options and values count as supported. */
+/** Release that introduced an offered value, or undefined when it has been there all along. */
+export function getChoiceIntroducedIn(optionId: string, value: unknown): string | undefined {
+  return getChoices(getConfigOption(optionId)).find((choice) => choice.value === value)?.sinceVersion;
+}
+
+/** Whether the offered value exists in the target. Unknown options and values count as supported. */
 export function isChoiceSupportedIn(optionId: string, value: unknown, targetVersion: string): boolean {
   const since = getChoiceIntroducedIn(optionId, value);
   return since === undefined || compareGhosttyVersions(targetVersion, since) >= 0;
 }
 
-/** Release that stopped accepting an enum value, or undefined when every later release still reads it. */
+/** Release that stopped accepting an offered value, or undefined when every later release still reads it. */
 export function getChoiceRemovedIn(optionId: string, value: unknown): string | undefined {
-  const option = getConfigOption(optionId);
-  if (option?.type !== "enum") return undefined;
-  return option.options.find((choice) => choice.value === value)?.removedIn;
+  return getChoices(getConfigOption(optionId)).find((choice) => choice.value === value)?.removedIn;
 }
 
 /**
- * The choices to offer for an enum option on this target. Values newer than the
+ * The choices or suggestions to offer for an option on this target. Values newer than the
  * target are labelled with the release that adds them, or left out when newer
  * options are hidden. Values the target has already superseded or removed are left out too,
  * except for the one currently selected, so a saved config never shows a blank.
  */
 export function getVisibleChoices(
-  option: EnumOption,
+  option: EnumOption | StringOption,
   targetVersion: string,
   hideUnsupported: boolean,
   currentValue: unknown
-): EnumChoice[] {
-  const choices: EnumChoice[] = [];
-  for (const choice of option.options) {
+): ValueChoice[] {
+  const choices: ValueChoice[] = [];
+  for (const choice of getChoices(option)) {
     const removed = choice.removedIn && compareGhosttyVersions(targetVersion, choice.removedIn) >= 0;
     if (choice.value !== currentValue) {
       if (removed) continue;

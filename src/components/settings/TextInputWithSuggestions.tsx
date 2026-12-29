@@ -4,7 +4,8 @@ import { Fragment } from "react";
 import { Check } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { SettingWrapper } from "./SettingWrapper";
-import { useIsModified } from "@/lib/store/config-store";
+import { useConfigStore, useIsModified } from "@/lib/store/config-store";
+import { getVisibleChoices } from "@/lib/ghostty-versions";
 import { StringOption } from "@/lib/schema/types";
 import { cn } from "@/lib/utils";
 import { hasValidationErrors } from "@/lib/utils/config-validation";
@@ -31,6 +32,10 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
   const hasErrors = hasValidationErrors(validation);
   const modified = useIsModified(option.id);
   const multiple = option.multiValue === true;
+
+  const targetVersion = useConfigStore((state) => state.targetVersion);
+  const hideUnsupported = useConfigStore((state) => state.hideUnsupported);
+  const suggestions = getVisibleChoices(option, targetVersion, hideUnsupported, value);
 
   const currentValues = value.split(",").map((v) => v.trim()).filter(Boolean);
 
@@ -73,7 +78,7 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
           className={cn("font-mono", hasErrors && "border-destructive focus-visible:ring-destructive/40")}
         />
 
-        {option.validValues && option.validValues.length > 0 && (
+        {suggestions.length > 0 && (
           <div
             role="group"
             aria-label={`${option.name} suggestions`}
@@ -83,7 +88,7 @@ export function TextInputWithSuggestions({ option }: TextInputWithSuggestionsPro
               {multiple ? "Add" : "Use"}
             </span>
             <TooltipProvider>
-              {option.validValues.map((validValue) => {
+              {suggestions.map((validValue) => {
                 const on = isOn(validValue.value);
                 const chip = (
                   <button

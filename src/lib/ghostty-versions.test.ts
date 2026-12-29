@@ -97,6 +97,13 @@ describe("enum values by release", () => {
     expect(isChoiceSupportedIn("not-an-option", "x", "1.0.0")).toBe(true);
   });
 
+  it("knows since when a suggested text can be used", () => {
+    expect(isChoiceSupportedIn("background-blur", "macos-glass-clear", "1.2.3")).toBe(false);
+    expect(isChoiceSupportedIn("background-blur", "macos-glass-clear", "1.3.0")).toBe(true);
+    expect(isChoiceSupportedIn("background-blur", "true", "1.1.0")).toBe(true);
+    expect(isChoiceSupportedIn("title", "macos-glass-clear", "1.0.0")).toBe(true);
+  });
+
   const copyOnSelect = allOptions.find((option) => option.id === "copy-on-select") as EnumOption;
   const values = (choices: { value: string }[]) => choices.map((choice) => choice.value);
 

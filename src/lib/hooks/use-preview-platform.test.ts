@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { usePreviewPlatform } from './use-preview-platform';
+import { forgetPreviewPlatform, usePreviewPlatform } from './use-preview-platform';
 
 const KEY = 'spectre-preview-platform';
 
@@ -10,9 +10,15 @@ describe('usePreviewPlatform', () => {
     // jsdom names the machine the tests run on here.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
   };
-  const read = () => renderHook(() => usePreviewPlatform()).result.current[0];
+  const read = () => {
+    forgetPreviewPlatform();
+    return renderHook(() => usePreviewPlatform()).result.current[0];
+  };
 
-  beforeEach(() => localStorage.removeItem(KEY));
+  beforeEach(() => {
+    localStorage.removeItem(KEY);
+    forgetPreviewPlatform();
+  });
   afterEach(() => vi.restoreAllMocks());
 
   it.each([
@@ -42,15 +48,32 @@ describe('usePreviewPlatform', () => {
     expect([result.current[0], localStorage.getItem(KEY)]).toEqual(['linux', 'linux']);
   });
 
+  it('is one choice for everything on the page, also when nothing uses it for a moment', () => {
+    visitFrom('MacIntel');
+    const [preview, setting] = [0, 1].map(() => renderHook(() => usePreviewPlatform()));
+
+    act(() => preview.result.current[1]('linux'));
+    expect(setting.result.current[0]).toBe('linux');
+    // Another tab of the browser has its own.
+    localStorage.setItem(KEY, 'macos');
+    setting.rerender();
+    expect(setting.result.current[0]).toBe('linux');
+    preview.unmount();
+    setting.unmount();
+    expect(renderHook(() => usePreviewPlatform()).result.current[0]).toBe('linux');
+  });
+
   it('still switches when the browser keeps nothing', () => {
     visitFrom('MacIntel');
     for (const method of ['getItem', 'setItem'] as const) {
-      vi.spyOn(Storage.prototype, method).mockImplementation(() => { throw new Error('blocked'); });
+      vi.spyOn(localStorage, method).mockImplementation(() => { throw new Error('blocked'); });
     }
-    const { result } = renderHook(() => usePreviewPlatform());
+    const { result, unmount } = renderHook(() => usePreviewPlatform());
 
     expect(result.current[0]).toBe('macos');
     act(() => result.current[1]('linux'));
     expect(result.current[0]).toBe('linux');
+    unmount();
+    expect(renderHook(() => usePreviewPlatform()).result.current[0]).toBe('linux');
   });
 });

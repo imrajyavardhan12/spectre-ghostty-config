@@ -102,10 +102,17 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
     const drawText = (font: string, text: string) =>
       draw(font, text.length, () => context.fillText(text, DRAWN_SIZE, 1.5 * DRAWN_SIZE));
 
-    // Some browsers hand out random or empty pixels, so that a page can't recognize someone by them.
-    const canReadPixels =
-      isSameImage(drawText(`${DRAWN_SIZE}px serif`, "M"), drawText(`${DRAWN_SIZE}px serif`, "M")) &&
-      !isSameImage(drawText(`${DRAWN_SIZE}px serif`, "M"), drawText(`${DRAWN_SIZE}px serif`, " "));
+    // Some browsers and extensions hand out random or empty pixels, or none at all, so that a page can't recognize
+    // someone by them.
+    const checkPixels = () => {
+      try {
+        const [first, second, empty] = ["M", "M", " "].map((text) => drawText(`${DRAWN_SIZE}px serif`, text));
+        return isSameImage(first, second) && !isSameImage(first, empty);
+      } catch {
+        return false;
+      }
+    };
+    const canReadPixels = checkPixels();
 
     /** Draws each part of a text at the cell where it starts. */
     const drawParts = (font: string, parts: string[], spacing = 0) => {

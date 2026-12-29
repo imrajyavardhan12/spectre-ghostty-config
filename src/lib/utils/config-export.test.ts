@@ -85,6 +85,14 @@ future-option = "second = value"
     expect(output).toContain('progress-style = true');
   });
 
+  it('names a suggested text the target is too old for', () => {
+    const blur = { 'background-blur': 'macos-glass-clear' };
+    expect(exportGhosttyConfig(blur, null, '1.2.3')).toContain(
+      '# Warning: 1 value requires Ghostty newer than 1.2.3: background-blur = macos-glass-clear.'
+    );
+    expect(exportGhosttyConfig(blur, null, '1.3.0')).not.toContain('newer than');
+  });
+
   it('stays silent when everything is supported or no target is given', () => {
     const supported = exportGhosttyConfig({ 'font-size': 16 }, null, '1.0.0');
     expect(supported).not.toContain('newer than');

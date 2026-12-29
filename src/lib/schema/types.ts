@@ -38,6 +38,8 @@ export interface BaseConfigOption {
    * because Ghostty has no default or because `defaultText` names it.
    */
   default: unknown;
+  /** Ghostty's default on Linux, where it isn't the same as on macOS. `default` is the one on macOS then. */
+  linuxDefault?: unknown;
   /** Shown as the default when `default` can't say it: it depends on the platform, device or Ghostty release, or the control stays empty. */
   defaultText?: string;
   category: Category;
@@ -60,7 +62,7 @@ export interface StringOption extends BaseConfigOption {
   default: string;
   placeholder?: string;
   repeatable?: boolean;
-  validValues?: { value: string; label: string; description?: string }[];
+  validValues?: ValueChoice[];
   /** Comma-separated flags Ghostty merges ("bell-features = audio,title"); otherwise one value. */
   multiValue?: boolean;
 }
@@ -71,6 +73,7 @@ export type NumberKind = "float" | "signed-integer" | "unsigned-integer";
 interface NumberOptionBase extends BaseConfigOption {
   type: "number";
   default: number | null;
+  linuxDefault?: number;
   /** The limits Ghostty holds the number to. */
   min?: number;
   max?: number;
@@ -95,11 +98,14 @@ export type NumberOption = NumberOptionBase &
 export interface BooleanOption extends BaseConfigOption {
   type: "boolean";
   default: boolean;
+  linuxDefault?: boolean;
 }
 
-export interface EnumChoice {
+/** A value the editor offers: a choice of an enum, or a suggestion for a text. */
+export interface ValueChoice {
   value: string;
   label: string;
+  description?: string;
   /** Release that introduced this value; absent means it predates 1.0. */
   sinceVersion?: string;
   /** Release that superseded this value. Ghostty still accepts it as an alias. */
@@ -111,7 +117,7 @@ export interface EnumChoice {
 export interface EnumOption extends BaseConfigOption {
   type: "enum";
   default: string;
-  options: EnumChoice[];
+  options: ValueChoice[];
 }
 
 export interface ColorOption extends BaseConfigOption {
