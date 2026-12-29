@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Changed
+
+- The icon in the browser tab and on an iPhone or iPad home screen is the green ghost from the app. It was an older purple one.
+
 ## [0.10.0] - 2026-12-29
 
 ### Added
