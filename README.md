@@ -70,7 +70,7 @@ Use the buttons in the header, or `Ctrl/⌘+Z` to undo and `Ctrl/⌘+Shift+Z` or
 
 ## Ghostty compatibility
 
-Spectre `0.9.x` currently targets [Ghostty 1.4.0](https://ghostty.org/docs/install/release-notes/1-4-0). Ghostty itself is the source of truth: option names, defaults and valid values follow its [config reference](https://ghostty.org/docs/config/reference), [documentation](https://ghostty.org/docs) and [source code](https://github.com/ghostty-org/ghostty), and automated checks report when they drift apart.
+Spectre `0.10.x` currently targets [Ghostty 1.4.0](https://ghostty.org/docs/install/release-notes/1-4-0). Ghostty itself is the source of truth: option names, defaults and valid values follow its [config reference](https://ghostty.org/docs/config/reference), [documentation](https://ghostty.org/docs) and [source code](https://github.com/ghostty-org/ghostty), and automated checks report when they drift apart.
 
 The [compatibility policy](COMPATIBILITY.md) says exactly what is covered, how versions are handled, and where the preview differs from Ghostty.
 
