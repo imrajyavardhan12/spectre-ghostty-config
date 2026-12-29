@@ -1,4 +1,6 @@
 import { allOptions } from "@/data/ghostty-options";
+import type { PreviewPlatform } from "@/lib/ghostty/preview-window";
+import type { ConfigOption } from "@/lib/schema/types";
 
 export const PATH_OPTION_IDS = new Set([
   "background-image",
@@ -30,6 +32,12 @@ export function resolveRenamedKey(key: string): string {
 
 export function getDefaultValue(key: string): unknown {
   return getConfigOption(key)?.default;
+}
+
+/** What Ghostty uses on this system while the option isn't set. */
+export function getDefaultOn<Option extends ConfigOption>(option: Option, platform: PreviewPlatform): Option["default"] {
+  const isDifferent = platform === "linux" && option.linuxDefault !== undefined;
+  return (isDifferent ? option.linuxDefault : option.default) as Option["default"];
 }
 
 export function isPathOption(key: string): boolean {

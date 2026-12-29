@@ -4,6 +4,13 @@ import compatibility from "../compatibility.json";
 import { encodeConfig } from "../src/lib/utils/url-share";
 import { IMPORT_FILE_LIMITS } from "../src/lib/utils/config-import-file";
 
+// Some defaults differ by system, and the tests run on more than one.
+test.beforeEach(({ page }) =>
+  page.addInitScript(() => {
+    localStorage["spectre-preview-platform"] ??= "macos";
+  })
+);
+
 test("a user can open the configuration editor", async ({ page }) => {
   await page.goto("/");
 
@@ -1582,4 +1589,27 @@ test("a user can open presets and browse themes from the search palette", async 
   await page.keyboard.press("ControlOrMeta+k");
   await page.getByRole("option", { name: "Browse themes" }).click();
   await expect(page).toHaveURL(/\/themes/);
+});
+
+test("settings start from the default of the system chosen under the preview", async ({ page }) => {
+  await page.goto("/editor");
+  const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
+  const system = page.getByRole("radiogroup", { name: "Show the preview as on" });
+  await expect(fontSize).toHaveValue("13");
+
+  await system.getByRole("radio", { name: "Linux" }).click();
+  await expect(fontSize).toHaveValue("12");
+  await page.reload();
+  await expect(fontSize).toHaveValue("12");
+  await fontSize.press("ArrowDown");
+  await expect(fontSize).toHaveValue("11.5");
+  // A size that is set is the same on both.
+  await system.getByRole("radio", { name: "macOS" }).click();
+  await expect(fontSize).toHaveValue("11.5");
+
+  await page.getByRole("button", { name: "Application", exact: true }).click();
+  const quits = page.locator("#option-quit-after-last-window-closed").getByRole("switch");
+  await expect(quits).not.toBeChecked();
+  await system.getByRole("radio", { name: "Linux" }).click();
+  await expect(quits).toBeChecked();
 });

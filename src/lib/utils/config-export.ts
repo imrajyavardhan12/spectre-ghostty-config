@@ -97,7 +97,7 @@ export function exportGhosttyConfig(
       .filter((key) => getConfigOption(key) && !isOptionSupportedIn(key, effectiveTarget))
       .sort()
     : [];
-  // Enum values, built-in themes and color syntax added after the target release, such as
+  // Offered values, built-in themes and color syntax added after the target release, such as
   // copy-on-select = both or background = rgb:ff/00/00.
   const newerValues = effectiveTarget
     ? Object.entries(config)

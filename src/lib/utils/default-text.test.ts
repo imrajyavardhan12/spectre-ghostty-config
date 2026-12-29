@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { getOptionById } from "@/data/ghostty-options";
+import { allOptions, getOptionById } from "@/data/ghostty-options";
+import { getDefaultOn } from "./config-options";
 import { formatDefaultText } from "./default-text";
 
 function defaultTextFor(id: string) {
@@ -7,6 +8,18 @@ function defaultTextFor(id: string) {
   if (!option) throw new Error(`missing option ${id}`);
   return formatDefaultText(option);
 }
+
+describe("defaults that differ by system", () => {
+  it("has the ones of Ghostty 1.4.0 on Linux, and says so beside the setting", () => {
+    const different = allOptions.filter((option) => option.linuxDefault !== undefined);
+    expect(different.map((option) => [option.id, getDefaultOn(option, "macos"), getDefaultOn(option, "linux")])).toEqual([
+      ["font-size", 13, 12],
+      ["quit-after-last-window-closed", false, true],
+      ["quick-terminal-autohide", true, false],
+    ]);
+    expect(different.filter((option) => !option.defaultText)).toEqual([]);
+  });
+});
 
 describe("formatDefaultText", () => {
   it("shows booleans as on/off", () => {

@@ -1,8 +1,9 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { act } from '@testing-library/react';
 import { NumberInput } from './NumberInput';
 import { getOptionById } from '@/data/ghostty-options';
+import { forgetPreviewPlatform } from '@/lib/hooks/use-preview-platform';
 import { useConfigStore } from '@/lib/store/config-store';
 import type { NumberOption } from '@/lib/schema/types';
 
@@ -25,6 +26,11 @@ describe('NumberInput', () => {
     act(() => {
       useConfigStore.getState().resetAll();
     });
+  });
+
+  afterEach(() => {
+    localStorage.removeItem('spectre-preview-platform');
+    forgetPreviewPlatform();
   });
 
   it('shows an inline warning when Ghostty will clamp an out-of-range value', () => {
@@ -156,6 +162,26 @@ describe('NumberInput', () => {
 
     fireEvent.change(input, { target: { value: '300' } });
     expect(screen.getByRole('status').textContent).toBe('Ghostty will clamp values above 255 down to 255 when it reloads the config.');
+  });
+
+  it('starts from the default of the system under the preview', () => {
+    localStorage.setItem('spectre-preview-platform', 'linux');
+    forgetPreviewPlatform();
+    const { unmount } = render(<NumberInput option={getOptionById('font-size') as NumberOption} showSlider={false} />);
+    const input = screen.getByLabelText('Font Size') as HTMLInputElement;
+
+    expect(input.value).toBe('12');
+    // Showing it sets nothing.
+    expect(useConfigStore.getState().config).toEqual({});
+    fireEvent.click(screen.getByRole('button', { name: 'Decrease Font Size' }));
+    expect(useConfigStore.getState().config).toEqual({ 'font-size': 11.5 });
+    unmount();
+
+    localStorage.setItem('spectre-preview-platform', 'macos');
+    forgetPreviewPlatform();
+    act(() => useConfigStore.getState().resetAll());
+    render(<NumberInput option={getOptionById('font-size') as NumberOption} />);
+    expect((screen.getByLabelText('Font Size') as HTMLInputElement).value).toBe('13');
   });
 
   it("doesn't claim a limit Ghostty doesn't have", () => {

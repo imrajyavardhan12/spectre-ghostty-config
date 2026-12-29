@@ -7,7 +7,9 @@ import { Slider } from "@/components/ui/slider";
 import { SettingWrapper } from "./SettingWrapper";
 import { ValidationMessages } from "./ValidationMessages";
 import { useConfigStore, useIsModified } from "@/lib/store/config-store";
+import { usePreviewPlatform } from "@/lib/hooks/use-preview-platform";
 import { NumberOption } from "@/lib/schema/types";
+import { getDefaultOn } from "@/lib/utils/config-options";
 import { hasValidationErrors, hasValidationWarnings, integerRange, validateConfigValue } from "@/lib/utils/config-validation";
 import { cn } from "@/lib/utils";
 
@@ -26,9 +28,10 @@ interface NumberInputProps {
 }
 
 export function NumberInput({ option, showSlider = true }: NumberInputProps) {
-  const { getValue, setValue, resetValue } = useConfigStore();
+  const { config, setValue, resetValue } = useConfigStore();
+  const [platform] = usePreviewPlatform();
   // null when Ghostty leaves the option unset and no value has been given.
-  const current = (getValue(option.id) ?? option.default) as number | null;
+  const current = (config[option.id] ?? getDefaultOn(option, platform)) as number | null;
   const modified = useIsModified(option.id);
 
   const sliderMin = option.sliderMin ?? option.min;
@@ -43,7 +46,6 @@ export function NumberInput({ option, showSlider = true }: NumberInputProps) {
   // What was typed but can't be stored stays here: an emptied field, which is a step on the way to another
   // number and not a zero, or a number Ghostty would reject. Like a text draft it belongs to the config it
   // was typed over: any change to the config makes it stale.
-  const config = useConfigStore((state) => state.config);
   const [draft, setDraft] = useState<{ text: string; over: typeof config } | null>(null);
   const draftText = draft && draft.over === config ? draft.text : null;
   const shown = draftText ?? current ?? "";

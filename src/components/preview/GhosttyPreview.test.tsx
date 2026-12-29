@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { getOptionById } from '@/data/ghostty-options';
 import { PREVIEWED_SETTING_IDS } from '@/lib/ghostty/preview-support';
+import { forgetPreviewPlatform } from '@/lib/hooks/use-preview-platform';
 import { useConfigStore } from '@/lib/store/config-store';
 import { FONT_WAIT_MS, resetGhosttyFont } from '@/lib/ghostty/preview-font';
 import { GhosttyPreview } from './GhosttyPreview';
@@ -63,6 +64,7 @@ const getTitleBar = () => document.querySelector<HTMLElement>('[data-preview-tit
 function resetMocks() {
   // The tests would start as Linux on CI, where text has another size.
   localStorage.setItem('spectre-preview-platform', 'macos');
+  forgetPreviewPlatform();
   localStorage.removeItem('spectre-preview-extras');
   mocks.initGhosttyMock.mockReset();
   // Only passed on, so any object will do.
@@ -306,6 +308,7 @@ describe('GhosttyPreview lifecycle', () => {
     ['Linux x86_64', 'linux', 16, 'OS:\x1b[0m Linux'],
   ])('starts as Ghostty looks on %s', async (navigatorPlatform, platform, fontSize, label) => {
     localStorage.removeItem('spectre-preview-platform');
+    forgetPreviewPlatform();
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue(navigatorPlatform);
     // jsdom names the machine the tests run on here.
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
@@ -319,6 +322,7 @@ describe('GhosttyPreview lifecycle', () => {
 
   it('switches to the other system, and remembers it', async () => {
     localStorage.removeItem('spectre-preview-platform');
+    forgetPreviewPlatform();
     vi.spyOn(navigator, 'platform', 'get').mockReturnValue('MacIntel');
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('');
     const { unmount } = render(<GhosttyPreview />);
@@ -332,6 +336,8 @@ describe('GhosttyPreview lifecycle', () => {
     expect(lastDrawing().text).toContain('OS:\x1b[0m Linux');
 
     unmount();
+    // A new visit, so this has to come from the browser's storage.
+    forgetPreviewPlatform();
     render(<GhosttyPreview />);
     expect(screen.getByRole('radio', { name: 'Linux' })).toBeChecked();
   });
