@@ -13,7 +13,7 @@ Spectre's goal is to be the most trustworthy and approachable way to create a Gh
 ## Now — keep it correct and dependable
 
 - Keep the option schema, default keybinds, themes and color names synchronized with Ghostty's stable releases, and the [compatibility policy](COMPATIBILITY.md) current.
-- Compare the preview with Ghostty itself, and correct what differs.
+- Compare the rest of the preview with Ghostty itself, and correct what differs: splits, the scrollbar and the size label on macOS, and everything on Linux.
 - Continue auditing accessibility beyond automated checks.
 - Keep the critical paths covered by browser tests: import, edit, preview, export and share.
 

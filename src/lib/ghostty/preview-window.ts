@@ -101,6 +101,17 @@ export interface TabRow {
   closesAtStart: boolean;
   /** What sets the open one apart: a background, or null for nothing. */
   openColor: string | null;
+  /** How macOS draws the rest of the row. Null on Linux. */
+  mac: MacTabLook | null;
+}
+
+/** Colors, but for the shadow of the open tab, which is a CSS box shadow. */
+export interface MacTabLook {
+  track: string;
+  trackEdge: string;
+  openShadow: string;
+  otherText: string;
+  addButton: string;
 }
 
 export interface TitleBar {
@@ -114,7 +125,8 @@ export interface TitleBar {
   subtitle: string | null;
   /** A CSS font, or null for the system's. */
   font: string | null;
-  hasButtons: boolean;
+  /** CSS backgrounds for the three buttons at the left on macOS, or null without them. */
+  buttons: readonly string[] | null;
   /** The icon of the folder the terminal is in. */
   hasFolderIcon: boolean;
   /** Null for a bar that has none. */
@@ -181,21 +193,44 @@ function hasDecoration(value: unknown): boolean {
   return text !== "none" && parseGhosttyBoolean(text) !== false;
 }
 
-// AppKit's `labelColor`, and the title bar of a window on macOS 27.
+const fade = (...colors: string[]) => `linear-gradient(${colors.join(", ")})`;
+
+// AppKit's `labelColor`, and what a window of Ghostty has on macOS 27, measured in screenshots of one.
 const MACOS_COLORS = {
   light: {
     background: "#ffffff",
     panel: "#ffffff",
     foreground: "rgb(0 0 0 / 85%)",
+    title: "rgb(0 0 0 / 67%)",
     line: "rgb(0 0 0 / 10%)",
-    openTab: "rgb(255 255 255 / 90%)",
+    buttons: [fade("#fa6c62", "#fb736b", "#f98c83"), fade("#fcbb32", "#fdc230", "#ffd34a"), fade("#62cf30", "#73d34a", "#9edf80")],
+    tabText: "rgb(0 0 0 / 70%)",
+    openTab: "rgb(255 255 255 / 92%)",
+    track: "#e8e8e8",
+    tabs: {
+      trackEdge: "rgb(0 0 0 / 5%)",
+      openShadow: "none",
+      otherText: "rgb(0 0 0 / 22%)",
+      addButton: "rgb(255 255 255 / 20%)",
+    },
   },
   dark: {
-    background: "#282828",
+    background: "#262626",
     panel: "#1e1e1e",
     foreground: "rgb(255 255 255 / 85%)",
+    title: "rgb(255 255 255 / 57%)",
     line: "rgb(255 255 255 / 12%)",
-    openTab: "rgb(255 255 255 / 14%)",
+    buttons: [fade("#f86359", "#f45145", "#f0685f"), fade("#fab600", "#fbb300", "#fecd31"), fade("#44c51b", "#00bd00", "#4ec339")],
+    tabText: "rgb(255 255 255 / 90%)",
+    openTab: "rgb(255 255 255 / 3%)",
+    track: "#383838",
+    tabs: {
+      trackEdge: "rgb(255 255 255 / 8%)",
+      // Light on the edge of the glass.
+      openShadow: "inset 0 1px rgb(255 255 255 / 18%), inset 0 -1px rgb(255 255 255 / 18%), inset 0 0 6px rgb(255 255 255 / 8%)",
+      otherText: "rgb(255 255 255 / 19%)",
+      addButton: "rgb(255 255 255 / 13%)",
+    },
   },
 };
 
@@ -210,7 +245,7 @@ type WindowResolver = (
   colors: PreviewColors,
   titles: string[],
   prefersDark: boolean
-) => Omit<PreviewWindow, "backdrop">;
+) => Omit<PreviewWindow, "backdrop"> & { isLight: boolean };
 
 const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) => {
   const style = isOneOf(["native", "tabs", "hidden"], config["macos-titlebar-style"]) ?? "transparent";
@@ -225,6 +260,7 @@ const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) =
       : hasLightTerminal;
   const look = MACOS_COLORS[light ? "light" : "dark"];
   const frame = {
+    isLight: light,
     bottomBars: [],
     // `darken` in the app: less of every channel.
     divider: resolveDivider(config, () => mixOver("#000000", colors.background, hasLightTerminal ? 0.08 : 0.4)),
@@ -237,24 +273,30 @@ const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) =
   if (style === "hidden") return { ...frame, bars: [], radius: 16 };
 
   const shadow = isNative ? `0 1px ${look.line}` : null;
+  // Ghostty makes the track half as strong where the bar has the color of the terminal.
+  const track = isNative ? look.track : `color-mix(in srgb, ${look.track} 50%, transparent)`;
   const tabs: TabRow | null =
-    titles.length > 1 ? { titles, isWide: true, closesAtStart: true, openColor: look.openTab } : null;
+    titles.length > 1
+      ? { titles, isWide: true, closesAtStart: true, openColor: look.openTab, mac: { ...look.tabs, track } }
+      : null;
   const bar: TitleBar = {
     kind: style === "tabs" ? "macos-tabs" : "macos",
     // The glass goes on behind it, with the color.
     background: isNative ? look.background : hasGlass(config, "macos") ? "transparent" : getSeeThroughBackground(colors),
-    foreground: look.foreground,
+    // The tabs style draws its title itself, and that one isn't dimmed.
+    foreground: style === "tabs" ? look.tabText : look.title,
     shadow,
     title: titles[0],
     subtitle: null,
     font: readTitleFont(config, "macos"),
-    hasButtons: config["macos-window-buttons"] !== "hidden",
-    hasFolderIcon: isNative && config["macos-titlebar-proxy-icon"] !== "hidden",
+    buttons: config["macos-window-buttons"] !== "hidden" ? look.buttons : null,
+    // Ghostty's documentation says only a native title bar has it, but the default one does too.
+    hasFolderIcon: style !== "tabs" && config["macos-titlebar-proxy-icon"] !== "hidden",
     tabs: null,
   };
   if (style === "tabs") return { ...frame, radius: 20, bars: [{ ...bar, tabs }] };
   // The line under them is only below the last one.
-  const bars: TitleBar[] = tabs ? [{ ...bar, shadow: null }, { ...bar, kind: "macos-tab-bar", tabs }] : [bar];
+  const bars: TitleBar[] = tabs ? [{ ...bar, shadow: null }, { ...bar, kind: "macos-tab-bar", foreground: look.tabText, tabs }] : [bar];
   return { ...frame, radius: 16, bars };
 };
 
@@ -290,6 +332,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
       if (own) return mixOver(own.foreground, own.background, 0.15);
       return light ? mixOver("#000006", look.window, 0.12) : mixOver("#ffffff", look.window, 0.15);
     }),
+    isLight: light,
     panel,
     text,
   };
@@ -304,7 +347,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
     })[toolbar];
 
   const [title] = titles;
-  const shared = { title, subtitle: null, font: null, hasButtons: true, hasFolderIcon: false, shadow: null, tabs: null };
+  const shared = { title, subtitle: null, font: null, buttons: null, hasFolderIcon: false, shadow: null, tabs: null };
   const isWide = parseGhosttyBoolean(String(config["gtk-wide-tabs"] ?? "true")) !== false;
   const tabs: TabRow = {
     titles,
@@ -312,6 +355,7 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
     closesAtStart: parseGhosttyBoolean(String(config["gtk-tabs-inverted"] ?? "false")) === true,
     // One that fills the bar needs nothing to set it apart.
     openColor: isWide && titles.length === 1 ? null : "color-mix(in srgb, currentColor 10%, transparent)",
+    mac: null,
   };
 
   const hasTabsInTitleBar = config["gtk-titlebar-style"] === "tabs";
@@ -368,12 +412,13 @@ export function resolvePreviewWindow(
   const title = typeof set === "string" && set !== "" ? set : null;
   const titles = [title ?? DEFAULT_TITLE, ...(hasTabs ? [title ?? OTHER_TAB_TITLE] : [])];
   const resolve = platform === "linux" ? resolveLinuxWindow : resolveMacWindow;
+  const { isLight: isLightWindow, ...rest } = resolve(config, colors, titles, prefersDark);
   return {
-    ...resolve(config, colors, titles, prefersDark),
+    ...rest,
     backdrop:
       colors.backgroundOpacity < 1
         ? {
-            filter: resolveBackdropFilter(config, platform),
+            filter: resolveBackdropFilter(config, platform, isLightWindow),
             // Ghostty takes the opacity off twice here: from the color it hands over, and from the glass.
             tint: hasGlass(config, platform)
               ? getSeeThroughBackground({ ...colors, backgroundOpacity: colors.backgroundOpacity ** 2 })

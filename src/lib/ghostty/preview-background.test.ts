@@ -120,14 +120,24 @@ describe('background-blur', () => {
     ['0', null, null],
     ['300', null, null],
     ['soft', null, null],
-    [true, 'blur(20px)', 'blur(20px)'],
-    ['5', 'blur(5px)', 'blur(20px)'],
-    ['0x10', 'blur(16px)', 'blur(20px)'],
-    ['macos-glass-regular', 'blur(24px) saturate(140%)', 'blur(20px)'],
-    ['macos-glass-clear', 'blur(4px) saturate(120%)', 'blur(20px)'],
+    // macOS blurs less than CSS does for the same number, and no more from 60 up.
+    [true, 'blur(7.5px)', 'blur(20px)'],
+    ['5', 'blur(1.875px)', 'blur(20px)'],
+    ['0x10', 'blur(6px)', 'blur(20px)'],
+    ['60', 'blur(22.5px)', 'blur(20px)'],
+    ['255', 'blur(22.5px)', 'blur(20px)'],
+    ['macos-glass-regular', 'blur(16px) contrast(0.21) saturate(4.9) brightness(0.88)', 'blur(20px)'],
+    ['macos-glass-clear', 'blur(1px) contrast(0.75) saturate(1.1) brightness(1.22)', 'blur(20px)'],
   ])('reads %s as %s on macOS and %s on Linux', (value, macos, linux) => {
     const config = { 'background-blur': value };
-    expect([resolveBackdropFilter(config, 'macos'), resolveBackdropFilter(config, 'linux')]).toEqual([macos, linux]);
+    expect([resolveBackdropFilter(config, 'macos', false), resolveBackdropFilter(config, 'linux', false)])
+      .toEqual([macos, linux]);
+  });
+
+  it('has lighter regular glass in a light window, and the same clear glass', () => {
+    const filter = (kind: string, isLight: boolean) => resolveBackdropFilter({ 'background-blur': `macos-glass-${kind}` }, 'macos', isLight);
+    expect(filter('regular', true)).toBe('blur(16px) contrast(0.27) saturate(2) brightness(1.6)');
+    expect(filter('clear', true)).toBe(filter('clear', false));
   });
 
   it('is only glass on macOS', () => {

@@ -107,7 +107,6 @@ const WINDOW_SAMPLES: Record<string, [platform: Platform, value: unknown, scene?
 const NEEDS: Record<string, Record<string, unknown>> = {
   "window-titlebar-background": { "window-theme": "ghostty" },
   "window-titlebar-foreground": { "window-theme": "ghostty" },
-  "macos-titlebar-proxy-icon": { "macos-titlebar-style": "native" },
   // Long enough to still be there for the picture.
   "resize-overlay": { "resize-overlay-duration": "1h" },
   "resize-overlay-position": { "resize-overlay-duration": "1h" },

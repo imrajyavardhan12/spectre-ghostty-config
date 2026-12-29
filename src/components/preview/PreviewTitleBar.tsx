@@ -3,28 +3,42 @@ import { ChevronDown, Folder, LayoutGrid, Menu, Minus, Plus, Square, X } from "l
 import type { TabRow, TitleBar } from "@/lib/ghostty/preview-window";
 import { cn } from "@/lib/utils";
 
-const TRAFFIC_LIGHTS = ["#ff5f57", "#febc2e", "#28c840"];
-
-/** The tabs of macOS 27, in the track they slide in. */
+/** The tabs of macOS 27, in the track they slide in, and the button that adds one. */
 function MacTabs({ tabs, hasOwnFont, className }: { tabs: TabRow; hasOwnFont: boolean; className?: string }) {
+  const { mac } = tabs;
   return (
-    <span className={cn("flex h-7 min-w-0 flex-1 rounded-full bg-current/6 p-0.5", className)}>
-      {tabs.titles.map((title, index) => (
-        <span
-          key={index}
-          data-part="tab"
-          className={cn(
-            "relative flex min-w-0 flex-1 items-center justify-center rounded-full px-7",
-            // AppKit's own font for a tab is smaller than one that is set.
-            hasOwnFont ? "text-[13px]" : "text-[11px] font-medium",
-            index > 0 && "opacity-60"
-          )}
-          style={{ backgroundColor: index === 0 ? tabs.openColor ?? undefined : undefined }}
-        >
-          <span className="truncate">{title}</span>
-          <span className="absolute right-2.5 font-[system-ui] text-[11px] font-normal">⌘{index + 1}</span>
-        </span>
-      ))}
+    <span className={cn("flex min-w-0 flex-1 gap-1", className)}>
+      <span
+        className="flex h-7 min-w-0 flex-1 rounded-full p-0.5"
+        style={{ backgroundColor: mac?.track, boxShadow: `inset 0 0 0 1px ${mac?.trackEdge}` }}
+      >
+        {tabs.titles.map((title, index) => (
+          <span
+            key={index}
+            data-part="tab"
+            className={cn(
+              "relative flex min-w-0 flex-1 items-center justify-center rounded-full px-7",
+              // AppKit's own font for a tab is smaller than one that is set, and bolder in the open one.
+              hasOwnFont ? "text-[13px]" : cn("text-[11px]", index === 0 && "font-semibold tracking-tight")
+            )}
+            style={
+              index === 0
+                ? { backgroundColor: tabs.openColor ?? undefined, boxShadow: mac?.openShadow }
+                : { color: mac?.otherText }
+            }
+          >
+            <span className="truncate">{title}</span>
+            <span className="absolute right-[9px] font-[system-ui] text-[11px]">⌘{index + 1}</span>
+          </span>
+        ))}
+      </span>
+      <span
+        data-part="add-tab"
+        className="grid size-7 shrink-0 place-items-center rounded-full"
+        style={{ backgroundColor: mac?.addButton, boxShadow: `inset 0 0 0 1px ${mac?.trackEdge}` }}
+      >
+        <Plus className="size-4" />
+      </span>
     </span>
   );
 }
@@ -42,28 +56,32 @@ function MacTitleBar({ bar }: { bar: TitleBar }) {
   const isTabs = bar.kind === "macos-tabs";
   return (
     <div className={cn("relative flex items-center text-[13px]", isTabs ? "h-10 px-3" : "h-8 px-[9px]")}>
-      {bar.hasButtons && (
+      {bar.buttons && (
         <span data-part="buttons" className="flex shrink-0 gap-[9px]">
-          {TRAFFIC_LIGHTS.map((color) => (
-            <span key={color} className="size-3.5 rounded-full" style={{ backgroundColor: color }} />
+          {bar.buttons.map((background) => (
+            <span key={background} className="size-3.5 rounded-full" style={{ background }} />
           ))}
         </span>
       )}
       {bar.tabs ? (
-        <MacTabs tabs={bar.tabs} hasOwnFont={bar.font !== null} className={cn("-mr-1", bar.hasButtons ? "ml-2" : "-ml-1")} />
+        <MacTabs tabs={bar.tabs} hasOwnFont={bar.font !== null} className={cn("-mr-1", bar.buttons ? "ml-1.5" : "-ml-1")} />
       ) : (
         <span
           className={cn(
             "flex min-w-0 items-center gap-0.5",
             // Centered in the window, whatever is at its left.
-            isTabs ? "absolute inset-x-[84px] justify-center" : bar.hasButtons ? "ml-[13px]" : "ml-[9px]"
+            isTabs ? "absolute inset-x-[84px] justify-center" : bar.buttons ? "ml-[13px]" : "ml-[9px]"
           )}
         >
           {bar.hasFolderIcon && (
             <Folder data-part="folder" className="size-4 shrink-0 fill-[#5ac8fa] text-[#2f9fd8]" />
           )}
-          {/* AppKit draws its own font bold. A set one, and a title among tabs, stay as they are. */}
-          <span className={cn("truncate", !bar.font && !isTabs && "font-bold")}>{bar.title}</span>
+          {/* AppKit draws its own font bold, and the one in the place of tabs a little less so. A set one stays as it is. */}
+          <span
+            className={cn("relative top-px truncate", !isTabs && "px-0.5", !bar.font && (isTabs ? "font-medium" : "font-bold"))}
+          >
+            {bar.title}
+          </span>
         </span>
       )}
     </div>
