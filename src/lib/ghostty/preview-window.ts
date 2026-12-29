@@ -3,7 +3,8 @@ import { checkText, parseGhosttyBoolean } from "@/lib/utils/text-formats";
 import { ghosttyColorToHex, trimGhosttyColorText as trimSpaces } from "@/lib/utils/ghostty-color";
 import { readThemeValue } from "@/lib/utils/theme-value";
 import { parseZigDecimalInteger } from "@/lib/utils/zig-numbers";
-import { getShownBackground, mixOver, type PreviewColors } from "./preview-colors";
+import { hasGlass, resolveBackdropFilter } from "./preview-background";
+import { getSeeThroughBackground, mixOver, type PreviewColors } from "./preview-colors";
 import { formatCssFontFamily } from "./preview-faces";
 
 /**
@@ -129,8 +130,12 @@ export interface PreviewWindow {
   divider: string;
   /** What the system draws over the terminal in, such as the label with its size. */
   panel: { background: string; foreground: string };
+  /** The color of text and symbols right on the window. */
+  text: string;
   /** How round its corners are, in CSS pixels. */
   radius: number;
+  /** What to do to the desktop behind a see-through window, or null when nothing shows through. */
+  backdrop: { filter: string | null; tint: string | null } | null;
 }
 
 export const DEFAULT_TITLE = "Ghostty Preview";
@@ -205,7 +210,7 @@ type WindowResolver = (
   colors: PreviewColors,
   titles: string[],
   prefersDark: boolean
-) => PreviewWindow;
+) => Omit<PreviewWindow, "backdrop">;
 
 const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) => {
   const style = isOneOf(["native", "tabs", "hidden"], config["macos-titlebar-style"]) ?? "transparent";
@@ -224,6 +229,7 @@ const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) =
     // `darken` in the app: less of every channel.
     divider: resolveDivider(config, () => mixOver("#000000", colors.background, hasLightTerminal ? 0.08 : 0.4)),
     panel: { background: look.panel, foreground: look.foreground },
+    text: look.foreground,
   };
 
   // Without decorations a window has no frame at all. With a hidden title bar it keeps the rest. Neither can have tabs.
@@ -235,7 +241,8 @@ const resolveMacWindow: WindowResolver = (config, colors, titles, prefersDark) =
     titles.length > 1 ? { titles, isWide: true, closesAtStart: true, openColor: look.openTab } : null;
   const bar: TitleBar = {
     kind: style === "tabs" ? "macos-tabs" : "macos",
-    background: isNative ? look.background : getShownBackground(colors),
+    // The glass goes on behind it, with the color.
+    background: isNative ? look.background : hasGlass(config, "macos") ? "transparent" : getSeeThroughBackground(colors),
     foreground: look.foreground,
     shadow,
     title: titles[0],
@@ -270,13 +277,21 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
     foreground: look.foreground,
   };
   const panel = own ?? { background: look.window, foreground: look.foreground };
+  // Ghostty then takes the `background` class off the window, which also has its text color. GTK's own is white, on
+  // light windows too. A flat bar has neither of its own, but the Ghostty theme gives every bar both.
+  const isSeeThrough = colors.backgroundOpacity < 1;
+  const text = isSeeThrough ? "#ffffff" : panel.foreground;
+  const flatColors =
+    isSeeThrough && toolbar === "flat" && !own ? { background: "transparent", foreground: text } : {};
   const frame = {
     divider: resolveDivider(config, () => {
       // 15% of the text color, which is itself 80% black in a light window.
+      if (isSeeThrough) return mixOver(text, panel.background, 0.15);
       if (own) return mixOver(own.foreground, own.background, 0.15);
       return light ? mixOver("#000006", look.window, 0.12) : mixOver("#ffffff", look.window, 0.15);
     }),
     panel,
+    text,
   };
 
   const shade = `rgb(0 0 6 / ${look.shade / 2})`;
@@ -306,9 +321,9 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const hasTabBar = showTabBar !== "never" && (showTabBar === "always" || titles.length > 1);
   // Tabs in the title bar stay, whoever draws the frame around them, and keep the button that closes the window.
   const tabBars: TitleBar[] = hasTabsInTitleBar
-    ? [{ ...shared, ...barColors, kind: "gtk-tabs", tabs }]
+    ? [{ ...shared, ...barColors, ...flatColors, kind: "gtk-tabs", tabs }]
     : hasTabBar
-      ? [{ ...shared, ...barColors, kind: "gtk-tab-bar", tabs }]
+      ? [{ ...shared, ...barColors, ...flatColors, kind: "gtk-tab-bar", tabs }]
       : [];
 
   const isFramed = hasDecoration(config["window-decoration"]);
@@ -316,7 +331,12 @@ const resolveLinuxWindow: WindowResolver = (config, colors, titles, prefersDark)
   const hasHeaderBar = isFramed && !isFramedByDesktop && !hasTabsInTitleBar && String(config["gtk-titlebar"]) !== "false";
   const subtitle = config["window-subtitle"] === "working-directory" ? SAMPLE_FOLDER : null;
   const headerBars: TitleBar[] = hasHeaderBar
-    ? [{ ...shared, ...barColors, kind: "gtk", subtitle, font: readTitleFont(config, "linux") }]
+    ? [
+        {
+          ...shared, ...barColors, ...flatColors,
+          kind: "gtk", subtitle, font: readTitleFont(config, "linux"),
+        },
+      ]
     : [];
 
   const hasTabsBelow = location === "bottom";
@@ -348,5 +368,17 @@ export function resolvePreviewWindow(
   const title = typeof set === "string" && set !== "" ? set : null;
   const titles = [title ?? DEFAULT_TITLE, ...(hasTabs ? [title ?? OTHER_TAB_TITLE] : [])];
   const resolve = platform === "linux" ? resolveLinuxWindow : resolveMacWindow;
-  return resolve(config, colors, titles, prefersDark);
+  return {
+    ...resolve(config, colors, titles, prefersDark),
+    backdrop:
+      colors.backgroundOpacity < 1
+        ? {
+            filter: resolveBackdropFilter(config, platform),
+            // Ghostty takes the opacity off twice here: from the color it hands over, and from the glass.
+            tint: hasGlass(config, platform)
+              ? getSeeThroughBackground({ ...colors, backgroundOpacity: colors.backgroundOpacity ** 2 })
+              : null,
+          }
+        : null,
+  };
 }

@@ -414,13 +414,18 @@ describe('GhosttyPreview lifecycle', () => {
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
 
     const previewWindow = getWindow();
-    // Halfway between #123456 and the page behind it.
-    expect(previewWindow).toHaveStyle({ backgroundColor: '#132536' });
+    // The drawing has the color, with a desktop behind it.
+    expect(previewWindow.style.backgroundColor).toBe('');
+    expect(document.querySelector('[data-preview-backdrop]')).not.toBeNull();
     expect(previewWindow.style.opacity).toBe('');
     // The drawing gets both, as inverse text keeps the full color.
     expect(mocks.drawings[0].options.colors).toMatchObject({
-      background: '#123456', backgroundOpacity: 0.5, foreground: '#ffffff',
+      background: '#123456', backgroundAlpha: 0.5, foreground: '#ffffff',
     });
+
+    act(() => useConfigStore.getState().setValue('background-opacity', 1));
+    expect(previewWindow).toHaveStyle({ backgroundColor: '#123456' });
+    expect(document.querySelector('[data-preview-backdrop]')).toBeNull();
   });
 
   it('paints the preview window with the color forms of Ghostty 1.4 as CSS can read them', async () => {
@@ -570,7 +575,7 @@ describe('GhosttyPreview pane', () => {
     ['nothing', {}],
     ['every marked setting', {
       'font-family': ['Menlo'], 'font-size': 14, theme: '/a/theme/file', background: '#123456', foreground: '#eeeeee',
-      'background-opacity': 0.5, 'selection-background': '#333333', 'selection-foreground': 'cell-foreground',
+      'background-opacity': 0.5, 'background-image': '~/a.png', 'selection-background': '#333333', 'selection-foreground': 'cell-foreground',
       'cursor-color': '#ff0000', 'cursor-text': '#000000', 'cursor-style': 'block_hollow', 'cursor-style-blink': true,
       palette: ['1=#ff0000', '100=#00ff00'], 'window-theme': 'ghostty', 'macos-titlebar-style': 'native',
       'window-titlebar-background': '#000000', 'window-titlebar-foreground': '#ffffff',

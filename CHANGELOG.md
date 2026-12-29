@@ -16,6 +16,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 - The preview shows the window around the terminal, as Ghostty draws it on macOS or on Linux with GNOME. A switch under the preview chooses between the two, and the browser remembers it.
 - The preview shows 17 more settings: `window-padding-x`, `window-padding-y`, `window-padding-balance`, `window-padding-color`, `window-theme`, `window-decoration`, `window-titlebar-background`, `window-titlebar-foreground`, `window-title-font-family`, `window-subtitle`, `title`, `macos-titlebar-style`, `macos-titlebar-proxy-icon`, `macos-window-buttons`, `gtk-titlebar`, `gtk-titlebar-style` and `gtk-toolbar-style`.
 - Two switches under the preview add a second tab and a split to its window. The browser remembers them.
+- The preview shows `background-image` with its opacity, position, fit and repeating, on a sample picture, and `background-blur`, with macOS's glass. A see-through window has a sample desktop behind it.
 - The preview shows 12 settings for tabs, splits, the scrollbar and the size label: `window-show-tab-bar`, `gtk-tabs-location`, `gtk-tabs-inverted`, `gtk-wide-tabs`, `unfocused-split-opacity`, `unfocused-split-fill`, `split-divider-color`, `drag-handle`, `scrollbar`, `resize-overlay`, `resize-overlay-position` and `resize-overlay-duration`.
 - The preview's sample ends with a status bar, which shows what `window-padding-color` does.
 

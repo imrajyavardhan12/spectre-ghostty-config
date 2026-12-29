@@ -4,9 +4,8 @@ import { resolvePreviewColors } from './preview-colors';
 import { resolvePaneOverlays } from './preview-panes';
 import type { PreviewPlatform } from './preview-window';
 
-const PANEL = { background: '#222226', foreground: '#ffffff' };
 const resolve = (config: ConfigValues = {}, platform: PreviewPlatform = 'macos') =>
-  resolvePaneOverlays(config, platform, resolvePreviewColors(config), PANEL);
+  resolvePaneOverlays(config, platform, resolvePreviewColors(config), '#ffffff');
 
 describe('resolvePaneOverlays', () => {
   it('starts from the defaults of Ghostty', () => {

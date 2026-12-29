@@ -1,12 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   generateExtendedColors,
   getCellBackground,
   getCellForeground,
   getCursorColors,
-  getShownBackground,
-  PREVIEW_BACKDROP,
+  getSeeThroughBackground,
   resolvePreviewColors,
   XTERM_COLORS,
 } from './preview-colors';
@@ -231,16 +229,19 @@ describe('the cursor', () => {
 });
 
 describe('the background of the window', () => {
-  it('lets the page through by background-opacity', () => {
+  it('is see-through by background-opacity', () => {
     const shown = (opacity: unknown) =>
-      getShownBackground(resolvePreviewColors({ background: '#ffffff', 'background-opacity': opacity }));
+      getSeeThroughBackground(resolvePreviewColors({ background: '#ffffff', 'background-opacity': opacity }));
 
-    expect([1, 2, 0, -1, 0.5].map(shown)).toEqual(['#ffffff', '#ffffff', PREVIEW_BACKDROP, PREVIEW_BACKDROP, '#8a8b8a']);
+    expect([1, 2, 0, -1, 0.5].map(shown)).toEqual([
+      '#ffffff', '#ffffff', 'rgb(255 255 255 / 0)', 'rgb(255 255 255 / 0)', 'rgb(255 255 255 / 0.5)',
+    ]);
   });
 
-  it('knows the color of the page behind the preview', () => {
-    const css = readFileSync('src/app/globals.css', 'utf8');
-    const dark = css.slice(css.indexOf('color-scheme: dark'));
-    expect(/--background:\s*(#[0-9a-f]{6})/.exec(dark)?.[1]).toBe(PREVIEW_BACKDROP);
+  it('is left to the glass of macOS, which has no part in how other cells fade', () => {
+    const config = { 'background-opacity': 0.5, 'background-blur': 'macos-glass-clear' };
+    expect(resolvePreviewColors(config)).toMatchObject({ backgroundOpacity: 0.5, backgroundAlpha: 0 });
+    expect(resolvePreviewColors(config, 'linux').backgroundAlpha).toBe(0.5);
+    expect(resolvePreviewColors({ ...config, 'background-blur': 'true' }).backgroundAlpha).toBe(0.5);
   });
 });

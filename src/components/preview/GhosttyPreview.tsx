@@ -9,7 +9,6 @@ import { useConfigStore } from "@/lib/store/config-store";
 import { initGhostty } from "@/lib/ghostty/init";
 import { getPreviewSignature, mapConfigToTerminalOptions } from "@/lib/ghostty/config-mapper";
 import { generateDemoContent, generateSplitContent } from "@/lib/ghostty/demo-content";
-import { getShownBackground } from "@/lib/ghostty/preview-colors";
 import { loadGhosttyFont } from "@/lib/ghostty/preview-font";
 import { resolvePaneOverlays } from "@/lib/ghostty/preview-panes";
 import { getPreviewThemeNotice, mergePreviewTheme } from "@/lib/ghostty/preview-theme";
@@ -17,6 +16,7 @@ import { resolvePreviewWindow } from "@/lib/ghostty/preview-window";
 import { DARK_QUERY, REDUCED_MOTION_QUERY, useMediaQuery } from "@/lib/hooks/use-media-query";
 import { PREVIEW_EXTRAS, usePreviewExtras } from "@/lib/hooks/use-preview-extras";
 import { PREVIEW_PLATFORMS, usePreviewPlatform } from "@/lib/hooks/use-preview-platform";
+import { PreviewBackdrop } from "./PreviewBackdrop";
 import { PreviewTerminal, type GridSize } from "./PreviewTerminal";
 import { PreviewTitleBars } from "./PreviewTitleBar";
 import { usePreviewTheme } from "./use-preview-theme";
@@ -107,17 +107,16 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   }, []);
 
   const { colors } = options;
-  const background = getShownBackground(colors);
   const prefersDark = useMediaQuery(DARK_QUERY);
   const hasSplit = extras.includes("split");
-  const { bars, bottomBars, radius, divider, panel } = resolvePreviewWindow(
+  const { bars, bottomBars, radius, divider, panel, text, backdrop } = resolvePreviewWindow(
     config, platform, colors, prefersDark, extras.includes("tabs")
   );
   const shared = {
     ghostty: loadingState === "ready" ? ghostty : null,
     options,
     signature: `${previewSignature} ${fontArrivals}`,
-    overlays: resolvePaneOverlays(config, platform, colors, panel),
+    overlays: resolvePaneOverlays(config, platform, colors, text),
     panel,
     platform,
     onError: fail,
@@ -127,16 +126,14 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
     <div className="flex h-full w-full flex-col gap-2.5">
       <div
         data-preview-window={platform}
-        className="flex min-h-0 flex-1 flex-col overflow-hidden border border-border transition-[background-color,border-radius] duration-300 motion-reduce:transition-none"
-        style={{ backgroundColor: background, borderRadius: radius }}
+        className="relative isolate flex min-h-0 flex-1 flex-col overflow-hidden border border-border transition-[background-color,border-radius] duration-300 motion-reduce:transition-none"
+        style={{ backgroundColor: backdrop ? undefined : colors.background, borderRadius: radius }}
       >
+        {backdrop && <PreviewBackdrop {...backdrop} />}
         <PreviewTitleBars bars={bars} />
 
         {/* Terminal content */}
-        <div
-          className="relative flex min-h-0 flex-1 flex-col"
-          style={{ backgroundColor: background }}
-        >
+        <div className="relative flex min-h-0 flex-1 flex-col">
           {loadingState === "loading" && (
             <div
               role="status"

@@ -45,6 +45,7 @@ function fakeCanvas() {
   const drawn: Drawn[] = [];
   let origin = [0, 0];
   const context = {
+    clearRect: () => {},
     setTransform: () => { origin = [0, 0]; },
     translate: (x: number, y: number) => { origin = [origin[0] + x, origin[1] + y]; },
     font: '',
@@ -333,8 +334,11 @@ describe('drawPreview', () => {
     const fills = (config: Record<string, unknown>) =>
       draw('\x1b[41ma', { 'background-opacity': 0.5, ...config }).drawn.slice(0, 2).map(({ color, alpha }) => [color, alpha]);
 
-    expect(fills({})).toEqual([['#1e2125', 1], ['#cc6666', 1]]);
-    expect(fills({ 'background-opacity-cells': true })).toEqual([['#1e2125', 1], ['#cc6666', 0.5]]);
+    expect(fills({})).toEqual([['#282c34', 0.5], ['#cc6666', 1]]);
+    expect(fills({ 'background-opacity-cells': true })).toEqual([['#282c34', 0.5], ['#cc6666', 0.5]]);
+    // The glass of macOS has the color of the window. Cells fade as before.
+    expect(fills({ 'background-opacity-cells': true, 'background-blur': 'macos-glass-regular' }))
+      .toEqual([['#282c34', 0], ['#cc6666', 0.5]]);
   });
 
   /** The text drawn, and where it starts. */

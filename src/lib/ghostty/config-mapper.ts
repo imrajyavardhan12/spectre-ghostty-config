@@ -1,4 +1,5 @@
 import type { ConfigValues } from "@/lib/store/config-store";
+import { resolvePictureStyle, type PictureStyle } from "@/lib/ghostty/preview-background";
 import { resolvePreviewColors, type PreviewColors } from "@/lib/ghostty/preview-colors";
 import { resolvePreviewFonts, type PreviewFonts } from "@/lib/ghostty/preview-faces";
 import { resolveMetricModifiers, type MetricModifiers } from "@/lib/ghostty/preview-metrics";
@@ -34,6 +35,7 @@ export interface PreviewOptions {
   /** What the `adjust-*` settings change about the size of a cell and the lines in it. */
   metrics: MetricModifiers;
   colors: PreviewColors;
+  picture: PictureStyle | null;
   padding: WindowPadding;
 }
 
@@ -53,7 +55,8 @@ export function mapConfigToTerminalOptions(
     cursorStyle,
     cursorBlink,
     metrics: resolveMetricModifiers(config),
-    colors: resolvePreviewColors(config),
+    colors: resolvePreviewColors(config, platform),
+    picture: resolvePictureStyle(config),
     padding: resolveWindowPadding(config, platform),
   };
 }
