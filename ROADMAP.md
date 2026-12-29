@@ -10,31 +10,41 @@ Spectre's goal is to be the most trustworthy and approachable way to create a Gh
 4. **Accessible everywhere.** Core workflows should work with keyboards, assistive technology, and mobile screens.
 5. **Welcoming maintenance.** Contributors should be able to understand, test, and review changes confidently.
 
-## Now — reliability and contributor foundation
+## Now — keep it correct and dependable
 
-- Keep the option schema synchronized with Ghostty upstream.
-- Establish contributor, security, support, and issue workflows.
-- Expand end-to-end coverage beyond the critical import → edit → preview → export/share path.
-- Continue auditing editor and theme-browser accessibility beyond automated checks.
-- Improve recovery when WASM preview initialization fails.
-- Keep the published [Spectre ↔ Ghostty compatibility policy](COMPATIBILITY.md) current with stable Ghostty releases.
+- Keep the option schema, default keybinds, themes and color names synchronized with Ghostty's stable releases, and the [compatibility policy](COMPATIBILITY.md) current.
+- Compare the preview with Ghostty itself, and correct what differs.
+- Continue auditing accessibility beyond automated checks.
+- Keep the critical paths covered by browser tests: import, edit, preview, export and share.
 
 ## Next — best-in-class editing experience
 
 - Improve onboarding for users importing their first configuration.
 - Make validation messages more actionable and source-linked.
-- Refine editor navigation, search, keyboard operation, and mobile layouts.
-- Improve theme discovery, comparison, and preview performance.
-- Add confidence checks for keybind conflicts and platform-specific settings.
+- Warn about settings that don't apply on the platform a configuration is for.
+- Make themes easier to compare.
 
 ## Later — deeper Ghostty workflows
 
-- Ghostty version selection and compatibility filtering.
-- Curated, community-reviewed presets.
-- Local configuration history and safer recovery.
+- Configuration history that survives closing the page. Undo keeps the last 50 steps until then.
+- Configuration comparisons.
+- More curated presets, reviewed by the community. [docs/PRESETS.md](docs/PRESETS.md) has the rules.
 - Installable PWA support where it improves real workflows.
-- More advanced preview scenarios and configuration comparisons.
 - Move the preview to libghostty-vt 1.0, which shipped on 2026-11-06 with a stable C ABI, once `ghostty-web` releases a build on it. `ghostty-web` 0.4.0 bundles a pre-1.0 build whose API differs, so the 1.0 WASM is not a drop-in replacement.
+
+## Done
+
+Earlier versions of this roadmap listed these. The [changelog](CHANGELOG.md) has the details.
+
+- A Ghostty version selector that marks, hides and warns about newer options
+- Curated presets, with rules that tests enforce
+- Checks for keybind conflicts and changed default keybinds
+- Undo and redo, also after an import or a reset
+- A search palette, a new editor layout and mobile navigation
+- Every theme built into Ghostty, served by Spectre itself
+- A retry when the preview's engine fails to load, while editing goes on
+- A preview of the whole Ghostty window, with more than 80 settings
+- Guides for contributing, security and support
 
 ## How priorities are chosen
 
