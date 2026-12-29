@@ -343,7 +343,7 @@ describe('GhosttyPreview lifecycle', () => {
     const part = (name: string) => getTitleBar()!.querySelector(`[data-part="${name}"]`);
 
     expect(getWindow()).toHaveStyle({ borderRadius: '16px' });
-    expect([part('buttons') !== null, part('folder') !== null]).toEqual([true, false]);
+    expect([part('buttons') !== null, part('folder') !== null]).toEqual([true, true]);
     set('title', 'Work');
     set('macos-titlebar-style', 'native');
     set('macos-window-buttons', 'hidden');
@@ -390,6 +390,10 @@ describe('GhosttyPreview lifecycle', () => {
     const kinds = () =>
       [...document.querySelectorAll<HTMLElement>('[data-preview-title-bar]')].map((bar) => bar.dataset.previewTitleBar);
     expect(kinds()).toEqual(['macos', 'macos-tab-bar']);
+    const tabParts = [...document.querySelectorAll<HTMLElement>('[data-preview-title-bar="macos-tab-bar"] [data-part]')];
+    expect(tabParts.map((part) => part.dataset.part)).toEqual(['tab', 'tab', 'add-tab']);
+    // Only the open one has the text color of the bar.
+    expect(tabParts.map((part) => part.style.color !== '')).toEqual([false, true, false]);
     fireEvent.click(screen.getByRole('radio', { name: 'Linux' }));
     act(() => useConfigStore.getState().setValue('gtk-tabs-location', 'bottom'));
     expect(kinds()).toEqual(['gtk', 'gtk-tab-bar']);

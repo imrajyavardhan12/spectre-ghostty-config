@@ -111,13 +111,23 @@ export function hasGlass(config: ConfigValues, platform: PreviewPlatform): boole
   return platform === "macos" && ["macos-glass-regular", "macos-glass-clear"].includes(String(config["background-blur"]));
 }
 
-/** The CSS filter for what is behind the window. */
-export function resolveBackdropFilter(config: ConfigValues, platform: PreviewPlatform): string | null {
+// How far CSS has to blur for what macOS does with a radius of 1, and the radius from which macOS blurs no further.
+// These and the glass below are fitted to screenshots of Ghostty on macOS 27, over the preview's sample desktop.
+const BLUR_PER_RADIUS = 0.375;
+const MAX_MACOS_RADIUS = 60;
+
+/**
+ * The CSS filter for what is behind the window. On macOS the glass is light or dark with the window, and as strong as
+ * the system has it by default. How it bends light at the edges is left out.
+ */
+export function resolveBackdropFilter(config: ConfigValues, platform: PreviewPlatform, isLight: boolean): string | null {
   const blur = readBlur(config["background-blur"]);
   if (!blur) return null;
   // Linux only knows on and off. How strong it is, is up to the desktop.
   if (platform === "linux") return "blur(20px)";
-  if (blur.kind === "radius") return `blur(${blur.radius}px)`;
-  // Close to the glass of macOS, without how it bends light at the edges.
-  return blur.kind === "regular" ? "blur(24px) saturate(140%)" : "blur(4px) saturate(120%)";
+  if (blur.kind === "radius") return `blur(${Math.min(blur.radius, MAX_MACOS_RADIUS) * BLUR_PER_RADIUS}px)`;
+  if (blur.kind === "clear") return "blur(1px) contrast(0.75) saturate(1.1) brightness(1.22)";
+  return isLight
+    ? "blur(16px) contrast(0.27) saturate(2) brightness(1.6)"
+    : "blur(16px) contrast(0.21) saturate(4.9) brightness(0.88)";
 }

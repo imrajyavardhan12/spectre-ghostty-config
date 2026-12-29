@@ -77,13 +77,14 @@ describe('resolvePreviewWindow', () => {
         panel: { background: '#1e1e1e', foreground: 'rgb(255 255 255 / 85%)' },
         text: 'rgb(255 255 255 / 85%)',
         bars: [{
-          kind: 'macos', background: '#282c34', foreground: 'rgb(255 255 255 / 85%)', shadow: null,
-          title: 'Ghostty Preview', subtitle: null, font: null, hasButtons: true, hasFolderIcon: false, tabs: null,
+          // macOS dims a title.
+          kind: 'macos', background: '#282c34', foreground: 'rgb(255 255 255 / 57%)', shadow: null,
+          title: 'Ghostty Preview', subtitle: null, font: null, buttons: expect.any(Array), hasFolderIcon: true, tabs: null,
         }],
       });
       // Whatever `window-theme` says.
       expect(bar('macos', { background: LIGHT, 'window-theme': 'dark' })).toMatchObject({
-        background: LIGHT, foreground: 'rgb(0 0 0 / 85%)',
+        background: LIGHT, foreground: 'rgb(0 0 0 / 67%)',
       });
     });
 
@@ -104,9 +105,11 @@ describe('resolvePreviewWindow', () => {
       expect(isLight({ theme: 'light:A,dark:A' }, false)).toBe(false);
     });
 
-    it('only shows the folder in a native title bar', () => {
-      expect(bar('macos', native)?.hasFolderIcon).toBe(true);
-      expect(bar('macos', { ...native, 'macos-titlebar-proxy-icon': 'hidden' })?.hasFolderIcon).toBe(false);
+    it('shows the folder beside the title, but not in the tabs style', () => {
+      for (const config of [{}, native]) {
+        expect(bar('macos', config)?.hasFolderIcon).toBe(true);
+        expect(bar('macos', { ...config, 'macos-titlebar-proxy-icon': 'hidden' })?.hasFolderIcon).toBe(false);
+      }
       expect(bar('macos', { 'macos-titlebar-style': 'tabs' })?.hasFolderIcon).toBe(false);
     });
 
@@ -122,7 +125,7 @@ describe('resolvePreviewWindow', () => {
 
     it('hides the buttons, and takes a title and a font', () => {
       expect(bar('macos', { 'macos-window-buttons': 'hidden', title: 'Work', 'window-title-font-family': 'Menlo' }))
-        .toMatchObject({ hasButtons: false, title: 'Work', font: '"Menlo"' });
+        .toMatchObject({ buttons: null, title: 'Work', font: '"Menlo"' });
       expect(bar('macos', { title: ' ' })?.title).toBe(' ');
     });
 
@@ -132,11 +135,33 @@ describe('resolvePreviewWindow', () => {
       expect([title.shadow, title.tabs]).toEqual([null, null]);
       expect(tabBar).toMatchObject({ shadow: '0 1px rgb(255 255 255 / 12%)', tabs: { titles: ['Ghostty Preview', 'nvim'] } });
 
+      // Both have brighter text than a title.
+      const tabsStyle = bar('macos', { 'macos-titlebar-style': 'tabs' });
+      expect([tabBar.foreground, tabsStyle.foreground]).toEqual(Array(2).fill('rgb(255 255 255 / 90%)'));
+      // The track is half as strong in a bar with the color of the terminal.
+      expect(tabBar.tabs?.mac?.track).toBe('#383838');
+      expect(resolve('macos', {}, true, true).bars[1].tabs?.mac?.track).toBe('color-mix(in srgb, #383838 50%, transparent)');
+
       expect(tabbed('macos', { 'macos-titlebar-style': 'tabs' })).toEqual([['macos-tabs'], []]);
       expect(bar('macos', { 'macos-titlebar-style': 'tabs' }, true, true).tabs?.titles).toHaveLength(2);
       expect(bar('macos', { 'macos-titlebar-style': 'tabs' }).tabs).toBeNull();
       // A title that is set goes for every tab.
       expect(resolve('macos', { title: 'Work' }, true, true).bars[1].tabs?.titles).toEqual(['Work', 'Work']);
+    });
+
+    it("has macOS's buttons and tabs, for a dark window and for a light one", () => {
+      const colors = (config: ConfigValues) => {
+        const { buttons, tabs } = resolve('macos', config, true, true).bars[1];
+        return { red: buttons?.[0], count: buttons?.length, openColor: tabs?.openColor, ...tabs?.mac };
+      };
+      expect(colors({})).toMatchObject({
+        red: 'linear-gradient(#f86359, #f45145, #f0685f)', count: 3, openColor: 'rgb(255 255 255 / 3%)',
+        openShadow: expect.stringContaining('inset 0 1px'), otherText: 'rgb(255 255 255 / 19%)', addButton: 'rgb(255 255 255 / 13%)',
+      });
+      expect(colors({ background: LIGHT })).toMatchObject({
+        red: 'linear-gradient(#fa6c62, #fb736b, #f98c83)', count: 3, openColor: 'rgb(255 255 255 / 92%)',
+        openShadow: 'none', otherText: 'rgb(0 0 0 / 22%)', addButton: 'rgb(255 255 255 / 20%)',
+      });
     });
 
     it('has no tabs without a title bar', () => {
@@ -166,9 +191,9 @@ describe('resolvePreviewWindow', () => {
       expect(resolve('macos', half)).toMatchObject({
         backdrop: { filter: null, tint: null }, bars: [{ background: 'rgb(40 44 52 / 0.5)' }],
       });
-      expect(resolve('macos', { ...half, 'background-blur': 'true' }).backdrop?.filter).toBe('blur(20px)');
+      expect(resolve('macos', { ...half, 'background-blur': 'true' }).backdrop?.filter).toBe('blur(7.5px)');
       expect(resolve('macos', { 'background-blur': 'true' }).backdrop).toBeNull();
-      expect(bar('macos', { ...native, ...half }).background).toBe('#282828');
+      expect(bar('macos', { ...native, ...half }).background).toBe('#262626');
     });
 
     it('has the color of the window in its glass, behind the title bar too', () => {
@@ -176,7 +201,12 @@ describe('resolvePreviewWindow', () => {
       expect(resolve('macos', glass)).toMatchObject({
         backdrop: { tint: 'rgb(40 44 52 / 0.25)' }, bars: [{ background: 'transparent' }],
       });
-      expect(bar('macos', { ...native, ...glass }).background).toBe('#282828');
+      expect(bar('macos', { ...native, ...glass }).background).toBe('#262626');
+      // It is light or dark with the window, which can differ from the terminal.
+      const filter = (config: ConfigValues) => resolve('macos', { ...glass, ...config }).backdrop?.filter;
+      expect(filter({ 'window-theme': 'light' })).toBe(filter({}));
+      expect(filter({ ...native, 'window-theme': 'light' })).toBe(filter({ background: LIGHT }));
+      expect(filter({ background: LIGHT })).not.toBe(filter({}));
       expect(resolve('linux', glass).backdrop).toEqual({ filter: 'blur(20px)', tint: null });
     });
 
@@ -194,7 +224,7 @@ describe('resolvePreviewWindow', () => {
   describe('on Linux', () => {
     it("has GNOME's header bar, light for a light terminal unless the system is dark", () => {
       expect(resolve('linux')).toMatchObject({
-        radius: 15, bars: [{ kind: 'gtk', background: '#2e2e32', foreground: '#ffffff', subtitle: null, hasButtons: true }],
+        radius: 15, bars: [{ kind: 'gtk', background: '#2e2e32', foreground: '#ffffff', subtitle: null, buttons: null }],
       });
       expect(bar('linux', { background: LIGHT }, false)).toMatchObject({ background: '#ffffff', foreground: 'rgb(0 0 6 / 80%)' });
       expect(bar('linux', { background: LIGHT }, true)?.background).toBe('#2e2e32');

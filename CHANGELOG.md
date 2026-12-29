@@ -11,6 +11,13 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- The preview's macOS window now looks like Ghostty's own, compared side by side on macOS 27:
+  - `background-blur` was more than twice as strong as in Ghostty, and the glass was too light and too blurred.
+  - The folder beside the title, which `macos-titlebar-proxy-icon` hides, only showed in a native title bar. Ghostty has it in the default one too.
+  - The title is dimmer, the tabs have macOS's glass and the button that adds one, and the window's buttons have its shading.
+
 ### Changed
 
 - The icon in the browser tab and on an iPhone or iPad home screen is the green ghost from the app. It was an older purple one.
