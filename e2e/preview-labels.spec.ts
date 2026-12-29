@@ -309,20 +309,22 @@ test("blurs the desktop behind the window up to its edges, on a sharp screen too
   const picture = (await page.locator("[data-preview-window]").screenshot()).toString("base64");
 
   // Without a blur, the shapes of the sample desktop change color from one pixel to the next.
-  const largestStep = await page.evaluate(async (source) => {
+  const { largestStep, darkest } = await page.evaluate(async (source) => {
     const image = new Image();
     image.src = `data:image/png;base64,${source}`;
     await image.decode();
     const canvas = Object.assign(document.createElement("canvas"), { width: image.width, height: image.height });
     const drawing = canvas.getContext("2d")!;
     drawing.drawImage(image, 0, 0);
-    const steps = [6, image.width - 7].map((x) => {
-      const { data } = drawing.getImageData(x, 6, 1, image.height - 12);
-      return Math.max(...Array.from(data.slice(4), (value, index) => Math.abs(value - data[index])));
-    });
-    return Math.max(...steps);
+    const columns = [6, image.width - 7].map((x) => [...drawing.getImageData(x, 6, 1, image.height - 12).data]);
+    const steps = columns.flatMap((data) => data.slice(4).map((value, index) => Math.abs(value - data[index])));
+    // The blue of each pixel. The page behind the window has almost none, and every color of the desktop has a lot.
+    const blues = columns.flatMap((data) => data.filter((_, index) => index % 4 === 2));
+    return { largestStep: Math.max(...steps), darkest: Math.min(...blues) };
   }, picture);
   expect(largestStep).toBeLessThan(6);
+  // A blur that fades at the edges lets the dark page through.
+  expect(darkest).toBeGreaterThan(90);
   await context.close();
 });
 
