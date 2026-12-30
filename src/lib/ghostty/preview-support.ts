@@ -21,7 +21,7 @@ const PREVIEWED_SETTINGS = new Map<string, string | null>([
   ["font-style-italic", "Only false is shown. The preview doesn't look for a style by its name."],
   ["font-style-bold-italic", "Only false is shown. The preview doesn't look for a style by its name."],
   ["font-synthetic-style", "It only matters for a font that doesn't come in bold or italic."],
-  ["font-feature", "The preview's JetBrains Mono only has calt and frac. Fonts on your computer have all of theirs."],
+  ["font-feature", "The preview's JetBrains Mono only has calt and frac. Fonts on your computer have all of theirs. In Firefox you only see calt and liga, and only when they are off."],
   ["font-codepoint-map", "The sample has letters, numbers and common symbols."],
   ["font-size", null],
   ["theme", "The preview shows Ghostty's built-in themes, not theme files."],

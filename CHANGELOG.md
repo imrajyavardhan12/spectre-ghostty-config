@@ -11,6 +11,10 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+### Fixed
+
+- In Firefox, the preview leaves out ligatures when `font-feature` turns off `calt` or `liga`. It used to draw them anyway, because Firefox ignores the font features of a canvas. Other features still don't show there, and the note beside the setting says so.
+
 ## [0.10.1] - 2026-12-30
 
 ### Security

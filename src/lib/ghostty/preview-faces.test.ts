@@ -128,6 +128,17 @@ describe('resolvePreviewFonts', () => {
     expect(resolvePreviewFonts({ 'font-feature': ['a\\bc', 'ab\u0001c'] }).features).toBe(`${DEFAULTS}, "a\\\\bc" 1`);
   });
 
+  it.each([
+    [[], [true, true]],
+    [['-calt'], [false, true]],
+    [['ss01, liga=0'], [true, false]],
+    [['-calt, -liga'], [false, false]],
+    [['-calt', 'calt'], [true, true]],
+    [['-calt', ''], [true, true]],
+  ])('knows which ligatures are on with the features %j', (features, [calt, liga]) => {
+    expect(resolvePreviewFonts({ 'font-feature': features }).ligatures).toEqual({ calt, liga });
+  });
+
   it('puts the last codepoint mapping first, and leaves out what Ghostty rejects', () => {
     const { mappings } = resolvePreviewFonts({
       'font-codepoint-map': ['U+0041 - U+005A,U+0030=Fira Code', 'A=Menlo', 'U+0041=', 'U+0041 = Menlo'],

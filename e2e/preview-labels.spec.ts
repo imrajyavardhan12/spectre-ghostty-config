@@ -378,36 +378,11 @@ test("adds tabs and a split to the preview, keeps both, and labels the new size 
   await page.context().close();
 });
 
-test("draws ligatures unless a font feature turns them off", async ({ browser }) => {
-  // Whether "=>" looks different in one piece than one by one, with the letter spacing the preview needs.
-  const joins = async (config: Record<string, unknown>) => {
-    const { page } = await openPreview(browser, config);
-    const isJoined = await page.locator("canvas").first().evaluate((canvas: HTMLCanvasElement) => {
-      const context = canvas.getContext("2d")!;
-      const draw = (parts: string[], font: string) => {
-        context.clearRect(0, 0, canvas.width, canvas.height);
-        context.font = font;
-        context.letterSpacing = "0.4px";
-        const advance = context.measureText("=").width;
-        parts.forEach((part, index) => context.fillText(part, index * advance, 40));
-        return canvas.toDataURL();
-      };
-      const font = '26px "JetBrains Mono"';
-      return draw(["=>"], font) !== draw(["=", ">"], font);
-    });
-    await page.context().close();
-    return isJoined;
-  };
-  expect(await joins({ "cursor-style-blink": false })).toBe(true);
-  expect(await joins({ "cursor-style-blink": false, "font-feature": ["-calt"] })).toBe(false);
-});
-
 /** What the preview draws, as [text, left, top, letter spacing, font, font synthesis]. */
 type DrawnText = [text: string, x: number, y: number, spacing: string, font: string, synthesis: string];
 
 /** Records what the preview draws from the start, optionally with a font for tests on the page. */
-async function openRecordedPreview(browser: Browser, config: Record<string, unknown>, fontBytes: number[] = []) {
-  const page = await browser.newPage();
+async function recordPreview(page: Page, config: Record<string, unknown>, fontBytes: number[] = []) {
   await page.addInitScript(({ state, bytes }) => {
     localStorage.setItem("spectre-config", JSON.stringify({ state, version: 0 }));
     localStorage.setItem("spectre-preview-platform", "macos");
@@ -424,8 +399,58 @@ async function openRecordedPreview(browser: Browser, config: Record<string, unkn
       return fillText.call(this, text, x, y);
     };
   }, { state: { config, appliedTheme: null }, bytes: fontBytes });
-  const read = () => page.evaluate(() => (window as unknown as { drawn: DrawnText[] }).drawn);
-  return { page, read };
+  return () => page.evaluate(() => (window as unknown as { drawn: DrawnText[] }).drawn);
+}
+
+async function openRecordedPreview(browser: Browser, config: Record<string, unknown>, fontBytes: number[] = []) {
+  const page = await browser.newPage();
+  return { page, read: await recordPreview(page, config, fontBytes) };
+}
+
+// Ghostty's own font makes "=>" with `calt`, from a glyph for each character. The font for tests has a single glyph.
+for (const [family, feature, features, isJoined] of [
+  ["JetBrains Mono", "calt", [], true],
+  ["JetBrains Mono", "calt", ["-calt"], false],
+  ["JetBrains Mono", "calt", ["-liga"], true],
+  ["Ligature Test", "liga", [], true],
+  ["Ligature Test", "liga", ["-calt"], true],
+  ["Ligature Test", "liga", ["-liga"], false],
+  ["Ligature Test", "calt", [], true],
+  ["Ligature Test", "calt", ["-calt"], false],
+  ["Ligature Test", "calt", ["-liga"], true],
+] as const) {
+  test(`${isJoined ? "joins" : "keeps apart"} => made by ${feature} in ${family} with [${features}]`, { tag: "@all-browsers" }, async ({ page }) => {
+    const config = { "cursor-style-blink": false, "font-family": [family], "font-feature": features };
+    const read = await recordPreview(page, config, createLigatureFont(feature));
+    await page.goto("/editor");
+    await expect(page.getByText(/^\d+×\d+$/)).toBeVisible({ timeout: 15_000 });
+    // Only what it draws once it has its fonts counts, and a new size makes it draw again.
+    await page.evaluate(async () => {
+      await document.fonts.ready;
+      (window as unknown as { drawn: DrawnText[] }).drawn.length = 0;
+    });
+    await page.setViewportSize({ width: 1440, height: 860 });
+    await expect.poll(async () => (await read()).some(([text]) => text.includes("="))).toBe(true);
+
+    // In one piece it can still be drawn without the ligature, so draw it again the same way.
+    const piece = (await read()).find(([text]) => text.includes("=>"));
+    const looksJoined = !!piece && await page.locator("[data-preview-window] canvas").first().evaluate(
+      (canvas: HTMLCanvasElement, [, , , spacing, font]) => {
+        const context = canvas.getContext("2d")!;
+        const draw = (parts: string[]) => {
+          context.clearRect(0, 0, canvas.width, canvas.height);
+          context.font = font;
+          context.letterSpacing = spacing;
+          const advance = context.measureText("=").width;
+          parts.forEach((part, index) => context.fillText(part, index * advance, 40));
+          return canvas.toDataURL();
+        };
+        return draw(["=>"]) !== draw(["=", ">"]);
+      },
+      piece
+    );
+    expect(looksJoined).toBe(isJoined);
+  });
 }
 
 test("draws a ligature that letter spacing would break, and keeps the text around it on the grid", async ({ browser }) => {

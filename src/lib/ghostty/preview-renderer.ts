@@ -10,7 +10,7 @@ import {
 } from "./preview-colors";
 import { createFaceFinder, type PreviewFace } from "./preview-faces";
 import { getCellMetrics, type CellMetrics } from "./preview-metrics";
-import { getCssFont, withCanvasProbe } from "./preview-probe";
+import { getCssFont, ignoresFontFeatures, withCanvasProbe } from "./preview-probe";
 import { splitIntoRuns, type Run } from "./preview-runs";
 import { readScreen, type ScreenCell } from "./preview-screen";
 import { fitCells, type Padding } from "./preview-window";
@@ -218,6 +218,12 @@ function layOut(
       const own = probe.getWidth(face, face.scale * fontSize, joined.map(({ text }) => text).join(""));
       return metrics.width - own / joined.length;
     };
+    const { calt, liga } = fonts.ligatures;
+    const ignoresFeatures = !(calt && liga) && ignoresFontFeatures();
+    // Then the ones that are off are left out by drawing each character by itself. Letter spacing tells which feature
+    // made a ligature: Firefox leaves out those of `liga` in text that has any.
+    const isTurnedOff = (face: PreviewFace, characters: string[]) =>
+      ignoresFeatures && !(probe.keepsLigatures(face, characters) ? calt : liga);
     const layOutRun = (run: Run): LaidOutRun[] => {
       const oneByOne = { ...run, letterSpacing: null, ligatureCell: null };
       if (run.cells.length < 2) return [oneByOne];
@@ -226,13 +232,15 @@ function layOut(
 
       const characters = run.cells.map(({ text }) => text);
       const isAtCursor = cursorCell !== null && run.cells.includes(cursorCell);
-      if (!isAtCursor && probe.canSpace(run.face, characters)) return [{ ...oneByOne, letterSpacing: getSpacing(run) }];
+      if (!isAtCursor && probe.canSpace(run.face, characters)) {
+        return [isTurnedOff(run.face, characters) ? oneByOne : { ...oneByOne, letterSpacing: getSpacing(run) }];
+      }
 
       let start = 0;
       return probe.splitLigatures(run.face, characters).map((group): LaidOutRun => {
         const part = { ...oneByOne, cells: run.cells.slice(start, start + group.length) };
         start += group.length;
-        if (group.length === 1) return part;
+        if (group.length === 1 || isTurnedOff(run.face, group)) return part;
         return {
           ...part,
           // One that spacing would break is drawn as it is.
