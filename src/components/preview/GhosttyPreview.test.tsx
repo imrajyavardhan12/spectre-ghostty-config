@@ -450,6 +450,22 @@ describe('GhosttyPreview lifecycle', () => {
     expect(getWindow()).toHaveStyle({ backgroundColor: '#0000ff' });
   });
 
+  it("keeps macOS's scrollbar out of the window's round corners", async () => {
+    render(<GhosttyPreview />);
+    await waitFor(() => expect(mocks.drawings).toHaveLength(1));
+    const gaps = () =>
+      [...document.querySelectorAll('[data-part="scrollbar"]')].map((bar) => /bottom-\[(\d+)px\]/.exec(bar.className)?.[1]);
+
+    expect(gaps()).toEqual(['11']);
+    fireEvent.click(screen.getByRole('button', { name: 'Split' }));
+    expect(gaps()).toEqual(['3', '11']);
+    // A window without decorations has square ones.
+    act(() => useConfigStore.getState().setValue('window-decoration', 'none'));
+    expect(gaps()).toEqual(['3', '3']);
+    fireEvent.click(screen.getByRole('radio', { name: 'Linux' }));
+    expect(gaps()).toEqual(['9', '9']);
+  });
+
   it('draws an edit at once, and only for settings the preview shows', async () => {
     render(<GhosttyPreview />);
     await waitFor(() => expect(mocks.drawings).toHaveLength(1));
