@@ -11,6 +11,12 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 
 ## Unreleased
 
+## [0.10.1] - 2026-12-30
+
+### Security
+
+- Next.js is updated to 16.5.3, for the vulnerabilities published for the earlier versions.
+
 ### Fixed
 
 - The preview's macOS window now looks like Ghostty's own, compared side by side on macOS 27:
