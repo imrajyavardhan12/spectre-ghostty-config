@@ -1,5 +1,5 @@
 import { readFile } from "node:fs/promises";
-import { expect, test, type Route } from "./fixtures";
+import { expect, test, type Page, type Route } from "./fixtures";
 import compatibility from "../compatibility.json";
 import { encodeConfig } from "../src/lib/utils/url-share";
 import { IMPORT_FILE_LIMITS } from "../src/lib/utils/config-import-file";
@@ -36,8 +36,6 @@ test("a user can edit, inspect, share, and reopen a configuration", { tag: "@all
     };
   });
   await page.goto("/editor");
-  // WebKit forgets what is typed before the page's own code runs.
-  await expect(page.getByText("Live — updates as you edit")).toBeVisible({ timeout: 15_000 });
 
   const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
   await fontSize.fill("16");
@@ -1622,4 +1620,79 @@ test("settings start from the default of the system chosen under the preview", a
   await expect(quits).not.toBeChecked();
   await system.getByRole("radio", { name: "Linux" }).click();
   await expect(quits).toBeChecked();
+});
+
+/** Opens a page whose scripts only arrive once the returned function is called, as on a slow connection. */
+async function openWithoutScripts(page: Page, path: string) {
+  let send = () => {};
+  const held = new Promise<void>((resolve) => (send = resolve));
+  await page.route(/\/_next\/.*\.js/, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await page.goto(path, { waitUntil: "commit" });
+  return send;
+}
+
+test("the editor keeps what a user types before its scripts arrive", { tag: "@all-browsers" }, async ({ page }) => {
+  await page.addInitScript(() => {
+    if (localStorage.getItem("spectre-config")) return;
+    const config = { "font-family": ["Menlo"], "font-style": "Bold" };
+    localStorage.setItem("spectre-config", JSON.stringify({ state: { config, appliedTheme: null }, version: 0 }));
+  });
+  const sendScripts = await openWithoutScripts(page, "/editor");
+  const [size, family, style, synthetic, strength] = [
+    "font-size", "font-family", "font-style", "font-synthetic-style", "font-thicken-strength",
+  ].map((id) => page.locator(`input#${id}`));
+  await style.fill("Light");
+  await size.fill("16");
+  await strength.fill("");
+  await synthetic.fill("bold,oblique");
+  await family.pressSequentially("Fira");
+  sendScripts();
+  // Still typing while the page starts.
+  await family.pressSequentially(" Code for terminals", { delay: 40 });
+
+  await expect(page.getByRole("banner").getByText("3 configured", { exact: true })).toBeVisible();
+  await expect(family).toHaveValue("Fira Code for terminals");
+  await expect(size).toHaveValue("16");
+  // Nobody saw the saved style while typing over it.
+  await expect(style).toHaveValue("Bold");
+  // Not valid, so it stays in its field, with an error, until the config changes.
+  await expect(synthetic).toHaveValue("bold,oblique");
+  await expect(synthetic).toHaveAttribute("aria-invalid", "true");
+  // An emptied field shows its value again once it is left.
+  await expect(strength).toHaveValue("255");
+  await family.press("Enter");
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem("spectre-config")!).state.config);
+  await expect.poll(saved).toEqual({
+    "font-family": ["Menlo", "Fira Code for terminals"], "font-size": 16, "font-style": "Bold",
+  });
+
+  await page.getByRole("banner").getByRole("button", { name: "Undo" }).click();
+  await page.getByRole("banner").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(saved).toEqual({ "font-family": ["Menlo"], "font-style": "Bold" });
+});
+
+test("the theme search keeps what a user types before its scripts arrive", { tag: "@all-browsers" }, async ({ page }) => {
+  const sendScripts = await openWithoutScripts(page, "/themes");
+  const search = page.getByRole("searchbox", { name: "Search themes" });
+  await search.pressSequentially("dracla");
+  await search.press("ArrowLeft");
+  await search.press("ArrowLeft");
+  sendScripts();
+
+  // No theme has that name yet. The caret is still where it was.
+  await expect(page.getByText("No themes found")).toBeVisible();
+  await page.keyboard.type("u");
+  await expect(search).toHaveValue("dracula");
+});
+
+test("the landing page follows a version chosen before its scripts arrive", { tag: "@all-browsers" }, async ({ page }) => {
+  const sendScripts = await openWithoutScripts(page, "/");
+  await page.getByText("Ghostty 1.1", { exact: true }).click();
+  sendScripts();
+
+  await expect(page.getByRole("status", { name: "Version support" })).toHaveText("Options newer than Ghostty 1.1 are hidden.");
+  await expect(page.getByRole("radio", { name: "Ghostty 1.1" })).toBeChecked();
 });

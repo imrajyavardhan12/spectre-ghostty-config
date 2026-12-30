@@ -4,6 +4,7 @@ import { SpeedInsights } from "@vercel/speed-insights/next";
 import { Analytics } from "@vercel/analytics/next";
 import { StoreProvider } from "@/components/providers/StoreProvider";
 import { Toaster } from "@/components/providers/Toaster";
+import { NOTE_EARLY_INPUT } from "@/lib/utils/early-input";
 import "./globals.css";
 
 const inter = Inter({
@@ -59,6 +60,7 @@ export default function RootLayout({
         className={`${inter.variable} ${jetbrainsMono.variable} ${jetbrainsMonoItalic.variable} font-sans antialiased`}
         suppressHydrationWarning
       >
+        <script dangerouslySetInnerHTML={{ __html: NOTE_EARLY_INPUT }} />
         <StoreProvider>
           {children}
           <Toaster />

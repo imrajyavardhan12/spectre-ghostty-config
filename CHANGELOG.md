@@ -14,6 +14,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
 ### Fixed
 
 - In Firefox, the preview leaves out ligatures when `font-feature` turns off `calt` or `liga`. It used to draw them anyway, because Firefox ignores the font features of a canvas. Other features still don't show there, and the note beside the setting says so.
+- What you type or choose while a page is still loading is kept. On a slow connection, the settings, the theme search and the version chips on the landing page lost it once the page's scripts arrived. A value you saved before still wins over text typed before it showed.
 
 ## [0.10.1] - 2026-12-30
 
