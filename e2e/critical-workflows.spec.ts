@@ -36,6 +36,8 @@ test("a user can edit, inspect, share, and reopen a configuration", { tag: "@all
     };
   });
   await page.goto("/editor");
+  // WebKit forgets what is typed before the page's own code runs.
+  await expect(page.getByText("Live — updates as you edit")).toBeVisible({ timeout: 15_000 });
 
   const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
   await fontSize.fill("16");
