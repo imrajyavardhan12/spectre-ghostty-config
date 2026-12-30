@@ -34,6 +34,8 @@ interface PreviewTerminalProps {
   platform: PreviewPlatform;
   /** Whether it is the split in use. The others are dimmed, with a hollow cursor that doesn't blink. */
   isFocused?: boolean;
+  /** Whether the window's round corners are below it. macOS keeps the scrollbar out of them. */
+  isAboveCorners?: boolean;
   onGridSize?: (size: GridSize) => void;
   onError: (reason: unknown) => void;
   className?: string;
@@ -51,7 +53,8 @@ const LABEL_PLACES: Record<ResizeLabelPosition, string> = {
 
 /** One terminal of the preview's window, with what Ghostty draws over it. */
 export function PreviewTerminal({
-  label, ghostty, options, signature, getText, overlays, panel, platform, isFocused = true, onGridSize, onError, className,
+  label, ghostty, options, signature, getText, overlays, panel, platform, isFocused = true, isAboveCorners = false,
+  onGridSize, onError, className,
 }: PreviewTerminalProps) {
   const [box, setBox] = useState({ width: 0, height: 0 });
   const [grid, setGrid] = useState<GridSize | null>(null);
@@ -138,7 +141,8 @@ export function PreviewTerminal({
               data-part="scrollbar"
               className={cn(
                 "absolute h-2/5 rounded-full opacity-0 transition-opacity group-hover:opacity-100 group-active:opacity-100 motion-reduce:transition-none",
-                isMac ? "right-[3px] bottom-[3px] w-1.5" : "right-1 bottom-[9px] w-[3px]"
+                isMac ? "right-[3px] w-1.5" : "right-1 bottom-[9px] w-[3px]",
+                isMac && (isAboveCorners ? "bottom-[11px]" : "bottom-[3px]")
               )}
               style={{ backgroundColor: overlays.scrollbarColor }}
             />
@@ -169,7 +173,7 @@ export function PreviewTerminal({
           {overlays.hasDragHandle && (
             <span
               data-part="drag-handle"
-              className="absolute inset-x-0 top-0.5 flex justify-center gap-0.5 opacity-30"
+              className="absolute inset-x-0 top-[3px] flex justify-center gap-0.5 opacity-30"
               style={{ color: panel.foreground }}
             >
               {[0, 1, 2].map((dot) => <span key={dot} className="size-0.5 rounded-full bg-current" />)}

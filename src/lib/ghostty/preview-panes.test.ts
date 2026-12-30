@@ -12,7 +12,7 @@ describe('resolvePaneOverlays', () => {
     expect(resolve()).toEqual({
       dim: { color: '#282c34', opacity: expect.closeTo(0.3) },
       hasScrollbar: true,
-      scrollbarColor: 'rgb(255 255 255 / 50%)',
+      scrollbarColor: 'rgb(255 255 255 / 55%)',
       hasDragHandle: false,
       resizeLabel: { mode: 'after-first', position: 'center', durationMs: 750 },
     });
