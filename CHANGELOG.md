@@ -17,6 +17,7 @@ Ghostty configuration changes should be traceable to the official Ghostty docs o
   - `background-blur` was more than twice as strong as in Ghostty, and the glass was too light and too blurred.
   - The folder beside the title, which `macos-titlebar-proxy-icon` hides, only showed in a native title bar. Ghostty has it in the default one too.
   - The title is dimmer, the tabs have macOS's glass and the button that adds one, and the window's buttons have its shading.
+  - The scrollbar is a little brighter on a dark background and stays clear of the window's round corner, and the drag handle is a pixel lower.
 - `font-size`, `quit-after-last-window-closed` and `quick-terminal-autohide` show the default of the system chosen under the preview. They always showed the one of macOS, so on Linux the first step down from the font size made the text bigger.
 - The preview works in a browser that refuses to let pages read canvas pixels. It used to say that it couldn't start.
 - An export for Ghostty 1.2 or older names the two glass values of `background-blur`, which those releases can't read, with the other values that are too new.

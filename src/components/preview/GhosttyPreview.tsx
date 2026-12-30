@@ -112,6 +112,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
   const { bars, bottomBars, radius, divider, panel, text, backdrop } = resolvePreviewWindow(
     config, platform, colors, prefersDark, extras.includes("tabs")
   );
+  const hasRoundCorners = radius > 0;
   const shared = {
     ghostty: loadingState === "ready" ? ghostty : null,
     options,
@@ -197,6 +198,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
             {...shared}
             label="Sample terminal text drawn with your settings"
             getText={getSample}
+            isAboveCorners={hasRoundCorners && !hasSplit}
             onGridSize={keepGridSize}
             className="flex-[2]"
           />
@@ -209,6 +211,7 @@ export function GhosttyPreview({ onViewConfig }: GhosttyPreviewProps) {
                 label="Another terminal in a split that isn't in use"
                 getText={generateSplitContent}
                 isFocused={false}
+                isAboveCorners={hasRoundCorners}
                 className="flex-1"
               />
             </>
