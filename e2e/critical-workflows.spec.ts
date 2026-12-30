@@ -1113,7 +1113,7 @@ test("a user can review and reset one category, and cancel leaves it alone", asy
   await expect(fontSize).toHaveValue("13");
   await expect(chip).toHaveCount(0);
   // Nothing left to focus on the chip, so focus stays on the page.
-  await expect(page.getByRole("heading", { name: "Fonts" })).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Fonts", exact: true })).toBeFocused();
 
   const toast = page.getByRole("status").filter({ hasText: "Reset 1 setting" });
   await expect(toast).toBeVisible();
