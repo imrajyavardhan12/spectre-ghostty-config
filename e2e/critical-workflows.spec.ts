@@ -11,7 +11,7 @@ test.beforeEach(({ page }) =>
   })
 );
 
-test("a user can open the configuration editor", async ({ page }) => {
+test("a user can open the configuration editor", { tag: "@all-browsers" }, async ({ page }) => {
   await page.goto("/");
 
   await expect(
@@ -24,10 +24,20 @@ test("a user can open the configuration editor", async ({ page }) => {
   await expect(page.getByRole("heading", { name: "Fonts" })).toBeVisible();
 });
 
-test("a user can edit, inspect, share, and reopen a configuration", async ({
+test("a user can edit, inspect, share, and reopen a configuration", { tag: "@all-browsers" }, async ({
   page,
 }) => {
+  // Only Chromium lets a page read the clipboard without asking, so keep what Share writes there.
+  await page.addInitScript(() => {
+    const writeText = navigator.clipboard.writeText.bind(navigator.clipboard);
+    navigator.clipboard.writeText = async (text) => {
+      await writeText(text);
+      Object.assign(window, { copiedText: text });
+    };
+  });
   await page.goto("/editor");
+  // WebKit forgets what is typed before the page's own code runs.
+  await expect(page.getByText("Live — updates as you edit")).toBeVisible({ timeout: 15_000 });
 
   const fontSize = page.locator("#option-font-size").getByRole("spinbutton");
   await fontSize.fill("16");
@@ -42,7 +52,7 @@ test("a user can edit, inspect, share, and reopen a configuration", async ({
   await page.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByRole("button", { name: "Link Copied!" })).toBeVisible();
 
-  const shareUrl = await page.evaluate(() => navigator.clipboard.readText());
+  const shareUrl = await page.evaluate(() => (window as unknown as { copiedText: string }).copiedText);
   const parsedShareUrl = new URL(shareUrl);
   expect(parsedShareUrl.pathname).toBe("/share/custom-config");
   expect(parsedShareUrl.searchParams.get("c")).toBeTruthy();
@@ -96,7 +106,7 @@ test("the payload theme remains authoritative when a share slug is renamed", asy
   await expect(page.locator("pre")).toContainText("font-size = 14");
 });
 
-test("a user can import and export a Ghostty configuration", async ({ page }) => {
+test("a user can import and export a Ghostty configuration", { tag: "@all-browsers" }, async ({ page }) => {
   await page.goto("/editor");
 
   const importedFile = {
@@ -765,7 +775,7 @@ test("a user can inspect a preset, apply it, and undo it in one step", async ({ 
   await expect(page.getByRole("banner").getByText("1 configured", { exact: true })).toBeVisible();
 });
 
-test("a wide-screen user edits beside a docked preview and can collapse it", async ({ page }) => {
+test("a wide-screen user edits beside a docked preview and can collapse it", { tag: "@all-browsers" }, async ({ page }) => {
   await page.goto("/editor");
   const pane = page.getByRole("complementary", { name: "Preview and generated config" });
   await expect(pane).toBeVisible();
@@ -789,7 +799,7 @@ test("a wide-screen user edits beside a docked preview and can collapse it", asy
   await expect(pane.getByRole("tab", { name: /^Config/ })).toHaveAttribute("aria-selected", "true");
 });
 
-test("the preview never takes keyboard focus while a user edits settings", async ({ page }) => {
+test("the preview never takes keyboard focus while a user edits settings", { tag: "@all-browsers" }, async ({ page }) => {
   await page.goto("/editor");
   await expect(page.locator("aside canvas")).toBeVisible({ timeout: 15_000 });
 
@@ -806,7 +816,7 @@ test("the preview never takes keyboard focus while a user edits settings", async
   await expect(background).toBeFocused();
 });
 
-test("the preview renders built-in themes, following the system appearance for light/dark pairs", async ({
+test("the preview renders built-in themes, following the system appearance for light/dark pairs", { tag: "@all-browsers" }, async ({
   page,
 }) => {
   await page.emulateMedia({ colorScheme: "light" });

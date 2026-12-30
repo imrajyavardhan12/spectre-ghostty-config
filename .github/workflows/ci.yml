@@ -72,11 +72,44 @@ jobs:
           path: playwright-report/
           retention-days: 14
 
+  browsers:
+    name: Firefox & WebKit tests
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.2.22
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Build
+        run: bun run build
+
+      - name: Install Playwright browsers
+        run: bunx playwright install --with-deps firefox webkit
+
+      - name: End-to-end test
+        run: bun run test:e2e:browsers
+
+      - name: Upload Playwright report
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report-browsers
+          path: playwright-report/
+          retention-days: 14
+
   # Preserves the single `Verify` status check required by main branch protection
-  # while letting static/unit checks and the build+E2E suite run in parallel.
+  # while letting static/unit checks and the browser suites run in parallel.
   verify:
     name: Verify
-    needs: [checks, e2e]
+    needs: [checks, e2e, browsers]
     if: always()
     runs-on: ubuntu-latest
 
@@ -85,8 +118,9 @@ jobs:
         env:
           CHECKS_RESULT: ${{ needs.checks.result }}
           E2E_RESULT: ${{ needs.e2e.result }}
+          BROWSERS_RESULT: ${{ needs.browsers.result }}
         run: |
-          if [ "$CHECKS_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ]; then
-            echo "Required CI job failed (checks=$CHECKS_RESULT, e2e=$E2E_RESULT)"
+          if [ "$CHECKS_RESULT" != "success" ] || [ "$E2E_RESULT" != "success" ] || [ "$BROWSERS_RESULT" != "success" ]; then
+            echo "Required CI job failed (checks=$CHECKS_RESULT, e2e=$E2E_RESULT, browsers=$BROWSERS_RESULT)"
             exit 1
           fi

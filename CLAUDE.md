@@ -9,6 +9,7 @@ How to contribute (sources to check, advancing the stable target, presets, PR wo
 ```bash
 bun run typecheck && bun run lint && bun run test -- --run   # every change, ~10 s
 bun run test:e2e                     # Playwright on :3100: `next dev` locally (reuses a running one), `next start` in CI; `bunx playwright install chromium` once
+bun run test:e2e:browsers            # the tests tagged @all-browsers in Firefox and WebKit; CI runs these too
 bun run build                        # CI runs this too
 bun run schema:check                 # options vs Ghostty's reference (needs network)
 bun run keybinds:defaults --check    # generated default keybinds match the pinned Ghostty
