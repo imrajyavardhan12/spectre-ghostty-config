@@ -82,11 +82,11 @@ export function resolvePaneOverlays(
       opacity: 1 - (Number.isNaN(kept) ? DEFAULT_DIM_OPACITY : Math.min(Math.max(kept, 0.15), 1)),
     },
     hasScrollbar: config["scrollbar"] !== "never",
-    // macOS goes by the color of the terminal, libadwaita by that of the window's text.
+    // macOS goes by the color of the terminal, libadwaita by that of the window's text. Measured on macOS 27.
     scrollbarColor:
       platform === "linux"
         ? `color-mix(in srgb, ${windowText} 20%, transparent)`
-        : isLight(colors.background) ? "rgb(0 0 0 / 50%)" : "rgb(255 255 255 / 50%)",
+        : isLight(colors.background) ? "rgb(0 0 0 / 50%)" : "rgb(255 255 255 / 55%)",
     // On Linux it only shows under the mouse, whatever the setting.
     hasDragHandle: platform === "macos" && config["drag-handle"] === "always",
     resizeLabel: readResizeLabel(config, platform),

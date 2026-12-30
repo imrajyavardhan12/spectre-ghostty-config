@@ -158,6 +158,8 @@ describe('PreviewTerminal', () => {
     const { rerender } = render(element({ 'drag-handle': 'always' }));
     expect([part('scrollbar') !== null, part('drag-handle') !== null]).toEqual([true, true]);
     expect(part('scrollbar')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    // Where Ghostty's is, measured on macOS 27.
+    expect(part('drag-handle')).toHaveClass('top-[3px]');
 
     rerender(element({ scrollbar: 'never' }));
     expect([part('scrollbar') !== null, part('drag-handle') !== null]).toEqual([false, false]);
