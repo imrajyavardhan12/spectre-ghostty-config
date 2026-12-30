@@ -7,8 +7,9 @@ import { drawPreview } from './preview-renderer';
 import { OVERLINE } from './preview-screen';
 
 // Fonts with JetBrains Mono's proportions: 0.6 wide, 1.02 up, 0.3 down. "Narrow" isn't monospaced, and "Tall" looks
-// half as big. "!=", "=>" and "->" are ligatures, and
-// letter spacing breaks the last one.
+// half as big. "!=", "=>", "->" and "<=" are ligatures.
+// Letter spacing breaks "->", and moves "<=" only once.
+let ignoresFeatures = false;
 const probe: CanvasProbe = {
   hasCharacter: () => true,
   // Rounded to whole pixels for each character, as browsers do on some screens.
@@ -19,13 +20,15 @@ const probe: CanvasProbe = {
     xHeight: family === '"Tall"' ? 0.275 : 0.55,
     isMonospaced: family !== '"Narrow"',
   }),
-  canSpace: (_, characters) => !characters.join('').includes('->'),
+  canSpace: (_, characters) => !/->|<=/.test(characters.join('')),
+  keepsLigatures: (_, characters) => !characters.join('').includes('->'),
   splitLigatures: (_, characters) =>
-    (characters.join('').match(/!=|=>|->|./g) ?? []).map((group) => [...group]),
+    (characters.join('').match(/!=|=>|->|<=|./g) ?? []).map((group) => [...group]),
   findLigatureGlyph: (_, characters) => characters.length - 1,
 };
 vi.mock('./preview-probe', async (original) => ({
   ...(await original<typeof import('./preview-probe')>()),
+  ignoresFontFeatures: () => ignoresFeatures,
   withCanvasProbe: (_: string, ask: (canvasProbe: CanvasProbe) => unknown) => ask(probe),
 }));
 
@@ -71,7 +74,10 @@ describe('drawPreview', () => {
   beforeAll(async () => {
     ghostty = await loadEngine();
   });
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    ignoresFeatures = false;
+    vi.unstubAllGlobals();
+  });
 
   // At 20 pixels a cell is 12 by 26, with the baseline at 20. No padding, except in the tests about it.
   const NO_PADDING = { 'window-padding-x': '0', 'window-padding-y': '0' };
@@ -392,6 +398,27 @@ describe('drawPreview', () => {
     expect(drawn.filter(({ call }) => call === 'text').map(({ args, spacing }) => [args[0], args[1], spacing])).toEqual([
       ['a', 2.5, undefined], ['->', 19.5, undefined], ['b', 53.5, undefined], ['c', 70.5, undefined],
     ]);
+  });
+
+  // Letter spacing breaks "->" here, like the ligatures of `liga` in Firefox. The others stand for those of `calt`.
+  it.each([
+    [['-calt'], ['a', '=', '>', 'b', '->', 'c', '<', '=', 'd']],
+    [['-liga'], ['a', '=>', 'b', '-', '>', 'c', '<=', 'd']],
+    [['-calt', '-liga'], ['a', '=', '>', 'b', '-', '>', 'c', '<', '=', 'd']],
+    [[], ['a', '=>', 'b', '->', 'c', '<=', 'd']],
+  ])('leaves out the ligatures that %j turns off where the browser ignores that', (features, expected) => {
+    ignoresFeatures = true;
+    const drawn = texts('a=>b->c<=d', { 'font-feature': features });
+
+    expect(drawn.map(([text]) => text)).toEqual(expected);
+    // Every character is still in its cell.
+    drawn.forEach(([, left], index) => expect(left).toBe(12 * expected.slice(0, index).join('').length));
+  });
+
+  it('draws text without ligatures by itself only where the browser ignores that calt is off', () => {
+    expect(texts('a=>', { 'font-feature': ['-calt'] })).toEqual([['a=>', 0]]);
+    ignoresFeatures = true;
+    expect(texts('a=>', { 'font-feature': ['-calt'] })).toEqual([['a', 0], ['=', 12], ['>', 24]]);
   });
 
   it('puts each character of a font that is not monospaced in its own cell', () => {

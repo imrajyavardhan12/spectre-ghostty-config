@@ -1,5 +1,5 @@
 /**
- * A font where "=>" is a single glyph, two characters wide, from the feature `liga`. Many fonts for code have such
+ * A font where "=>" is a single glyph, two characters wide, from the feature `liga` or `calt`. Many fonts for code have such
  * ligatures, but the one on this site doesn't, and test machines have none of the others. Every character is a box.
  */
 
@@ -36,7 +36,7 @@ function checksum(bytes: number[]): number {
 }
 
 /** The bytes of a TrueType file. */
-export function createLigatureFont(): number[] {
+export function createLigatureFont(feature: "liga" | "calt" = "liga"): number[] {
   const glyphs = Array.from({ length: GLYPHS }, (_, glyph) => createBox(glyph));
   const widths = glyphs.map((_, glyph) => advanceOf(glyph));
   const offsets = [0];
@@ -48,7 +48,7 @@ export function createLigatureFont(): number[] {
   ];
   const ligatures = [...u16(1, 18, 1, 8), ...u16(1, 4), ...u16(LIGATURE, 2, glyphOf(">")), ...u16(1, 1, glyphOf("="))];
   const scripts = [...u16(1), ...tag("DFLT"), ...u16(8), ...u16(4, 0), ...u16(0, 0xffff, 1, 0)];
-  const features = [...u16(1), ...tag("liga"), ...u16(8), ...u16(0, 1, 0)];
+  const features = [...u16(1), ...tag(feature), ...u16(8), ...u16(0, 1, 0)];
   const lookups = [...u16(1, 4), ...u16(4, 0, 1, 8), ...ligatures];
   const names = [[1, "Ligature Test"], [2, "Regular"], [4, "Ligature Test"], [6, "LigatureTest"]] as const;
   const texts = names.map(([, text]) => [...text].flatMap((character) => u16(character.charCodeAt(0))));

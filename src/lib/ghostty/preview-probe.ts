@@ -10,6 +10,8 @@ export interface CanvasProbe extends FontProbe {
   getWidth: (face: PreviewFace, size: number, text: string) => number;
   /** Whether letter spacing moves every one of these characters, and leaves their ligatures alone. */
   canSpace: (face: PreviewFace, characters: string[]) => boolean;
+  /** Whether the least letter spacing leaves the ligatures of these characters alone, however wide it makes them. */
+  keepsLigatures: (face: PreviewFace, characters: string[]) => boolean;
   /** The same characters, in groups that can be drawn apart without a difference: a ligature stays in one group. */
   splitLigatures: (face: PreviewFace, characters: string[]) => string[][];
   /**
@@ -181,6 +183,13 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
       };
     };
 
+    const keepsLigatures = ({ family, style }: PreviewFace, characters: string[]) =>
+      canReadPixels && remember(["keeps", features, family, style, characters], () => {
+        const font = getComparedFont({ family, style });
+        const text = characters.join("");
+        return isSameImage(drawParts(font, [text]), drawParts(font, [text], 0.0001));
+      });
+
     return ask({
       hasCharacter,
       // Every part of the style has to change something.
@@ -193,8 +202,10 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
       },
       measure,
       getWidth: ({ family, style }, size, text) => measureText(getCssFont(style, size, family), text).width,
-      canSpace: ({ family, style }, characters) =>
-        canReadPixels && remember(["space", features, family, style, characters], () => {
+      keepsLigatures,
+      canSpace: (face, characters) => {
+        const { family, style } = face;
+        return canReadPixels && remember(["space", features, family, style, characters], () => {
           const font = getComparedFont({ family, style });
           const text = characters.join("");
           const width = measureText(font, text).width;
@@ -203,8 +214,9 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
           context.letterSpacing = "0px";
           // WebKit spaces a ligature like one character. Chromium breaks some up as soon as there is any spacing.
           if (Math.abs(added - characters.length * COMPARED_ADVANCE) > 1) return false;
-          return isSameImage(drawParts(font, [text]), drawParts(font, [text], 0.0001));
-        }),
+          return keepsLigatures(face, characters);
+        });
+      },
       splitLigatures: ({ family, style }, characters) => {
         // Without ligatures, but with every character in its cell.
         if (!canReadPixels) return characters.map((character) => [character]);
@@ -234,4 +246,12 @@ export function withCanvasProbe<Result>(features: string, ask: (probe: CanvasPro
   } finally {
     canvas.remove();
   }
+}
+
+/** Whether a canvas draws text with the features of its font whatever its style says, as in Firefox. */
+export function ignoresFontFeatures(): boolean {
+  // Ghostty's own font makes this ligature with `calt`.
+  return withCanvasProbe('"calt" 0', ({ splitLigatures }) =>
+    splitLigatures({ family: GHOSTTY_FONT, style: {}, canSynthesize: false, scale: 1 }, ["=", ">"]).length === 1
+  );
 }

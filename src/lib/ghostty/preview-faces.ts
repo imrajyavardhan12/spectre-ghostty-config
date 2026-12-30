@@ -46,6 +46,8 @@ export interface PreviewFonts {
   mappings: CodepointMapping[];
   /** A CSS `font-feature-settings`. */
   features: string;
+  /** The features fonts make ligatures with, and whether each is on. */
+  ligatures: { calt: boolean; liga: boolean };
   /** Whether the character under the cursor is kept out of ligatures. */
   breaksAtCursor: boolean;
 }
@@ -135,14 +137,18 @@ export function parseFontFeature(text: string): { tag: string; value: number } |
 // to fit characters to their cells. There each has to be asked for, and "liga" still doesn't work in all of them.
 const DEFAULT_FEATURES = ["liga", "clig", "calt"].map((tag) => ({ tag, value: 1 }));
 
-function resolveFeatures(value: unknown): string {
-  const features = readList(value).flatMap((text) => text.split(",").map(parseFontFeature));
-  // Of a feature that is set twice, the last counts, in CSS too.
-  return [...DEFAULT_FEATURES, ...features]
+function resolveFeatures(value: unknown): Pick<PreviewFonts, "features" | "ligatures"> {
+  const own = readList(value).flatMap((text) => text.split(",").map(parseFontFeature));
+  const features = [...DEFAULT_FEATURES, ...own]
     // CSS drops the whole list for a tag that isn't plain ASCII. No font has one.
-    .filter((feature) => feature !== null && /^[\x20-\x7e]{4}$/.test(feature.tag))
-    .map((feature) => `"${feature!.tag.replace(/\\/g, "\\\\")}" ${feature!.value}`)
-    .join(", ");
+    .filter((feature) => feature !== null)
+    .filter(({ tag }) => /^[\x20-\x7e]{4}$/.test(tag));
+  // Of a feature that is set twice, the last counts, in CSS too.
+  const isOn = (asked: string) => features.findLast(({ tag }) => tag === asked)!.value !== 0;
+  return {
+    features: features.map(({ tag, value }) => `"${tag.replace(/\\/g, "\\\\")}" ${value}`).join(", "),
+    ligatures: { calt: isOn("calt"), liga: isOn("liga") },
+  };
 }
 
 /** The font settings of a config. Which fonts that comes down to depends on the computer: see `createFaceFinder`. */
@@ -159,7 +165,7 @@ export function resolvePreviewFonts(config: ConfigValues, platform: PreviewPlatf
       .filter((entry) => entry !== null)
       .map(({ ranges, value }) => ({ ranges, family: value === "" ? null : formatCssFontFamily(value, platform) }))
       .reverse(),
-    features: resolveFeatures(config["font-feature"]),
+    ...resolveFeatures(config["font-feature"]),
     breaksAtCursor: isFlagOn(config["font-shaping-break"], "cursor"),
   };
 }
