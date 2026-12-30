@@ -5,6 +5,11 @@ const webServerCommand = process.env.CI
   ? `bun run start -- --hostname 127.0.0.1 --port ${port}`
   : `bun run dev -- --hostname 127.0.0.1 --port ${port}`;
 
+// The tests that also run in Firefox and in WebKit, the engine of Safari.
+const ALL_BROWSERS = /@all-browsers/;
+// WebKit leaves the scrollbar out of the width, so the layout of the default 1280 pixels would be the narrow one.
+const viewport = { width: 1440, height: 900 };
+
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: true,
@@ -17,13 +22,15 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
     video: "retain-on-failure",
-    permissions: ["clipboard-read", "clipboard-write"],
   },
   projects: [
     {
       name: "chromium",
-      use: { ...devices["Desktop Chrome"] },
+      // The other two don't know these permissions.
+      use: { ...devices["Desktop Chrome"], permissions: ["clipboard-read", "clipboard-write"] },
     },
+    { name: "firefox", grep: ALL_BROWSERS, use: { ...devices["Desktop Firefox"], viewport } },
+    { name: "webkit", grep: ALL_BROWSERS, use: { ...devices["Desktop Safari"], viewport } },
   ],
   webServer: {
     command: webServerCommand,

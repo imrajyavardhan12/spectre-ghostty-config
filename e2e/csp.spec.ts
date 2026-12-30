@@ -1,6 +1,6 @@
 import { test } from "./fixtures";
 
-test("every browser test fails when the page breaks its Content-Security-Policy", async ({ page }) => {
+test("every browser test fails when the page breaks its Content-Security-Policy", { tag: "@all-browsers" }, async ({ page }) => {
   test.fail(true, "This page runs code its policy blocks, so the check in fixtures.ts has to fail the test.");
   await page.route("**/csp-check", (route) =>
     route.fulfill({

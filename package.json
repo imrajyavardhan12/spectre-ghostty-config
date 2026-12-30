@@ -22,7 +22,8 @@
     "test:watch": "vitest watch",
     "test:coverage": "vitest run --coverage",
     "test:ui": "vitest --ui",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=chromium",
+    "test:e2e:browsers": "playwright test --project=firefox --project=webkit",
     "test:e2e:ui": "playwright test --ui"
   },
   "dependencies": {

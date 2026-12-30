@@ -38,6 +38,7 @@ Open <http://localhost:3000>.
 | `bun run test:watch` | Run tests in watch mode |
 | `bun run test:coverage` | Run the test suite once and check the coverage floor in `vitest.config.ts`, as CI does |
 | `bun run test:e2e` | Run browser end-to-end and accessibility tests |
+| `bun run test:e2e:browsers` | Run the most important browser tests in Firefox and WebKit, the engine of Safari |
 | `bun run test:e2e:ui` | Open Playwright's interactive test runner |
 | `bun run build` | Create a production build |
 | `bun run schema:check` | Compare local options with Ghostty's reference |
@@ -51,6 +52,8 @@ Install Playwright's Chromium build before running browser tests for the first t
 ```bash
 bunx playwright install chromium
 ```
+
+`bun run test:e2e:browsers` needs `bunx playwright install firefox webkit`. CI runs it on every pull request. To add a test to it, give the test the tag `@all-browsers`.
 
 A repository-wide formatter is not currently enforced. Match the surrounding file and let ESLint catch enforceable style problems. Avoid unrelated formatting changes.
 
